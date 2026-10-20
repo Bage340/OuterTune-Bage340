@@ -284,6 +284,12 @@
     <string name="playlist_library_empty">Ebben a lejátszási listában nincs hozzáadható dal.</string>
     <string name="playlist_library_failed">Nem sikerült hozzáadni a lista dalait a könyvtárhoz.</string>
     <string name="playlist_library_in_progress">A lista dalainak hozzáadása a könyvtárhoz…</string>
+    <string name="playlist_add_progress">%1$d dal hozzáadva, összesen: %2$d</string>
+    <string name="playlist_add_preparing">Dalok előkészítése…</string>
+    <string name="playlist_add_reconciling">A lejátszási lista módosításainak ellenőrzése…</string>
+    <string name="playlist_add_failed">A hozzáadás leállt. A visszaigazolt dalok megmaradtak; újrapróbálkozás előtt ellenőrizze a lejátszási listát.</string>
+    <string name="playlist_add_reconciliation_failed">Nem sikerült ellenőrizni a lejátszási listát. Újabb hozzáadás előtt szinkronizálja.</string>
+    <string name="playlist_add_busy">Ez a lejátszási lista már frissítés alatt áll.</string>
     <string name="download_parallelism_title">Párhuzamos letöltések</string>
     <string name="download_parallelism_description">Tölts le egyszerre legfeljebb 3 dalt. Több letöltés növelheti a hálózati hibák számát.</string>
     <string name="download_shared_directory_warning">A Stable és Preview verzióhoz használj külön letöltési mappát, hogy a két alkalmazás ne ugyanazokba a fájlokba írjon.</string>

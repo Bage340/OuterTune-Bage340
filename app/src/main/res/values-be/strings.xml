@@ -236,6 +236,12 @@
     <string name="playlist_library_empty">У гэтым плэйлісце няма песень для дадання.</string>
     <string name="playlist_library_failed">Не ўдалося дадаць песні з плэйліста ў бібліятэку.</string>
     <string name="playlist_library_in_progress">Даданне песень з плэйліста ў бібліятэку…</string>
+    <string name="playlist_add_progress">Дададзена %1$d з %2$d песень</string>
+    <string name="playlist_add_preparing">Падрыхтоўка песень…</string>
+    <string name="playlist_add_reconciling">Праверка змяненняў плэйліста…</string>
+    <string name="playlist_add_failed">Дадаванне спынена. Пацверджаныя песні захаваныя; праверце плэйліст перад паўторнай спробай.</string>
+    <string name="playlist_add_reconciliation_failed">Не ўдалося праверыць плэйліст. Сінхранізуйце яго перад паўторным дадаваннем.</string>
+    <string name="playlist_add_busy">Гэты плэйліст ужо абнаўляецца.</string>
     <string name="download_parallelism_title">Паралельныя спампоўванні</string>
     <string name="download_parallelism_description">Спампоўвайце да 3 песень адначасова. Большая колькасць можа павялічыць колькасць памылак сеткі.</string>
     <string name="download_shared_directory_warning">Выкарыстоўвайце розныя папкі спамповак для стабільнай і папярэдняй версій, каб абедзве праграмы не запісвалі файлы ў адну папку.</string>

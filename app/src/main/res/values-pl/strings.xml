@@ -302,6 +302,12 @@
     <string name="playlist_library_empty">Na tej playliście nie ma utworów do dodania.</string>
     <string name="playlist_library_failed">Nie udało się dodać utworów z playlisty do biblioteki.</string>
     <string name="playlist_library_in_progress">Dodawanie utworów z playlisty do biblioteki…</string>
+    <string name="playlist_add_progress">Dodano %1$d z %2$d utworów</string>
+    <string name="playlist_add_preparing">Przygotowywanie utworów…</string>
+    <string name="playlist_add_reconciling">Sprawdzanie zmian na playliście…</string>
+    <string name="playlist_add_failed">Dodawanie zostało zatrzymane. Potwierdzone utwory zostały zachowane; sprawdź playlistę przed ponowną próbą.</string>
+    <string name="playlist_add_reconciliation_failed">Nie udało się sprawdzić playlisty. Zsynchronizuj ją przed ponownym dodawaniem.</string>
+    <string name="playlist_add_busy">Ta playlista jest już aktualizowana.</string>
     <string name="download_parallelism_title">Pobieranie równoległe</string>
     <string name="download_parallelism_description">Pobieraj do 3 utworów jednocześnie. Większa liczba może zwiększyć liczbę błędów sieci.</string>
     <string name="download_shared_directory_warning">Używaj osobnych folderów pobierania dla wersji Stable i Preview, aby obie aplikacje nie zapisywały tych samych plików.</string>

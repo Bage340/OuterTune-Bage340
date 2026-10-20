@@ -1,3 +1,10 @@
+> **Архив / историческое свидетельство.** Этот документ описывает свою дату
+> и исходники; он не задаёт нынешнюю очередь, разрешение на телефон/публикацию или
+> подтверждённую готовность нового кандидата. Актуальные общие правила:
+> [ENGINEERING](../../ENGINEERING.md); состояние и последовательность:
+> [WORK_PLAN](../../WORK_PLAN.md). Старые Stable/Core+Full gates и параллельные планы
+> заменены текущими решениями. Полезные проверки/доказательства ниже сохранены.
+
 # OuterTune v92 Final Review Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.

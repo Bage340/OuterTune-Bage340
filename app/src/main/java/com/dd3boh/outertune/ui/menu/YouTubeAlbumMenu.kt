@@ -19,7 +19,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -46,6 +45,7 @@ import com.dd3boh.outertune.utils.getDownloadState
 import com.dd3boh.outertune.utils.reportException
 import com.zionhuang.innertube.YouTube
 import com.zionhuang.innertube.models.AlbumItem
+import java.time.LocalDateTime
 
 @Composable
 fun YouTubeAlbumMenu(
@@ -86,14 +86,15 @@ fun YouTubeAlbumMenu(
         }
     }
 
-    var downloadState by remember {
-        mutableIntStateOf(Download.STATE_STOPPED)
+    var downloadDates by remember {
+        mutableStateOf(emptyList<LocalDateTime?>())
     }
+    val downloadState = getDownloadState(downloadDates)
 
     LaunchedEffect(album) {
         val songs = album?.songs?.map { it.id } ?: return@LaunchedEffect
         downloadUtil.downloads.collect { downloads ->
-            downloadState = getDownloadState(songs.map { downloads[it] })
+            downloadDates = songs.map { downloads[it] }
         }
     }
 
@@ -157,7 +158,7 @@ fun YouTubeAlbumMenu(
         }
         val cancelDownload = downloadState == Download.STATE_QUEUED || downloadState == Download.STATE_DOWNLOADING
         DownloadGridMenu(
-            state = downloadState,
+            localDateTimes = downloadDates,
             onDownload = {
                 val _songs = album?.songs?.map { it.toMediaMetadata() } ?: emptyList()
                 downloadUtil.download(_songs)

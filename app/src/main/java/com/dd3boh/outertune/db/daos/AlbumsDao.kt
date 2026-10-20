@@ -20,6 +20,7 @@ import com.dd3boh.outertune.db.entities.AlbumWithSongs
 import com.dd3boh.outertune.db.entities.ArtistEntity
 import com.dd3boh.outertune.db.entities.Song
 import com.dd3boh.outertune.db.entities.SongAlbumMap
+import com.dd3boh.outertune.db.entities.SongEntity
 import com.dd3boh.outertune.extensions.reversed
 import com.zionhuang.innertube.models.AlbumItem
 import kotlinx.coroutines.flow.Flow
@@ -33,9 +34,10 @@ import kotlinx.coroutines.flow.map
 interface AlbumsDao : ArtistsDao {
 
     // region Gets
+    // Persisted download timestamps 0 and 1 mean invalid and in-progress, not completed.
     @Transaction
     @Query("""
-        SELECT album.*, count(song.dateDownload) downloadCount
+        SELECT album.*, SUM(CASE WHEN song.dateDownload > 1 THEN 1 ELSE 0 END) AS downloadCount
         FROM album
             LEFT JOIN song ON song.albumId = album.id
         WHERE album.id = :id
@@ -48,7 +50,7 @@ interface AlbumsDao : ArtistsDao {
 
     @Transaction
     @Query("""
-        SELECT album.*, count(song.dateDownload) downloadCount
+        SELECT album.*, SUM(CASE WHEN song.dateDownload > 1 THEN 1 ELSE 0 END) AS downloadCount
         FROM album
             LEFT JOIN song ON song.albumId = album.id
         WHERE album.title LIKE '%' || :query || '%' AND (song.inLibrary IS NOT NULL OR song.dateDownload IS NOT NULL)
@@ -93,7 +95,7 @@ interface AlbumsDao : ArtistsDao {
 
     @Transaction
     @Query("""
-        SELECT album.*, count(song.dateDownload) downloadCount
+        SELECT album.*, SUM(CASE WHEN song.dateDownload > 1 THEN 1 ELSE 0 END) AS downloadCount
         FROM album
             LEFT JOIN song ON song.albumId = album.id
         WHERE album.id = :albumId
@@ -107,7 +109,7 @@ interface AlbumsDao : ArtistsDao {
 
     @Transaction
     @Query("""
-        SELECT album.*, count(song.dateDownload) downloadCount
+        SELECT album.*, SUM(CASE WHEN song.dateDownload > 1 THEN 1 ELSE 0 END) AS downloadCount
         FROM album
             JOIN song ON album.id = song.albumId
             JOIN event ON song.id = event.songId
@@ -120,7 +122,7 @@ interface AlbumsDao : ArtistsDao {
 
     @Transaction
     @Query("""
-        SELECT album.*, count(song.dateDownload) downloadCount
+        SELECT album.*, SUM(CASE WHEN song.dateDownload > 1 THEN 1 ELSE 0 END) AS downloadCount
         FROM album_artist_map 
             JOIN album ON album_artist_map.albumId = album.id
             JOIN song ON album_artist_map.albumId = song.albumId
@@ -132,7 +134,7 @@ interface AlbumsDao : ArtistsDao {
 
     @Transaction
     @Query("""
-        SELECT album.*, count(song.dateDownload) downloadCount
+        SELECT album.*, SUM(CASE WHEN song.dateDownload > 1 THEN 1 ELSE 0 END) AS downloadCount
         FROM album_artist_map
             JOIN album ON album_artist_map.albumId = album.id
             JOIN song ON album_artist_map.albumId = song.albumId
@@ -142,7 +144,7 @@ interface AlbumsDao : ArtistsDao {
     fun artistAlbums(artistId: String): Flow<List<Album>>
 
     @Transaction
-    @RawQuery(observedEntities = [AlbumEntity::class])
+    @RawQuery(observedEntities = [AlbumEntity::class, SongEntity::class, SongAlbumMap::class])
     fun _getAlbum(query: SupportSQLiteQuery): Flow<List<Album>>
 
     fun albums(filter: AlbumFilter, sortType: AlbumSortType, descending: Boolean, localOnly: Boolean? = null): Flow<List<Album>> {
@@ -173,7 +175,7 @@ interface AlbumsDao : ArtistsDao {
         }
 
         val query = SimpleSQLiteQuery("""
-            SELECT album.*, count(song.dateDownload) downloadCount
+            SELECT album.*, SUM(CASE WHEN song.dateDownload > 1 THEN 1 ELSE 0 END) AS downloadCount
             FROM album
                 LEFT JOIN song_album_map ON album.id = song_album_map.albumId
                 LEFT JOIN song ON song.id = song_album_map.songId

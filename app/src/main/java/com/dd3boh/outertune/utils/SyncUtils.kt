@@ -596,13 +596,14 @@ class SyncUtils @Inject constructor(
         if (!context.isInternetConnected()) {
             return false
         }
-        val result = YouTube.playlist(browseId).completed()
-        result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
-        val playlistPage = result.getOrNull() ?: return false
-        if (!context.isInternetConnected()) {
-            return false
-        }
-        return database.replaceSyncedPlaylist(playlistId, playlistPage)
+        return database.syncPlaylistSnapshot(browseId, playlistId,
+            fetch = {
+                val result = YouTube.playlist(browseId.removePrefix("VL")).completed()
+                result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+                result.getOrNull()
+            },
+            canApply = { context.isInternetConnected() },
+        )
     }
 
     suspend fun syncRecentActivity(bypass: Boolean = false) {

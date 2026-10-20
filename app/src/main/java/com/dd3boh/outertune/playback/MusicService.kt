@@ -665,10 +665,9 @@ class MusicService : MediaLibraryService(),
     }
 
     suspend fun saveQueueToDisk(currentPosition: Long) {
+        val initialized = qbInit.value
         val data = queueBoard.value.getAllQueues()
-        // The queue can be empty when the service is torn down before initQueue() finishes loading it.
-        data.lastOrNull()?.let { it.lastSongPos = currentPosition }
-        database.updateAllQueues(data)
+        persistQueueSnapshot(database, initialized, data, currentPosition)
     }
 
 

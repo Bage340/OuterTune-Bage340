@@ -1,90 +1,95 @@
-# OuterTune 0.11.1 v92 custom build
+# Сборка OuterTune-Bage340 0.11.1 v92
 
-The active fork iteration uses upstream base version `0.11.1`, fork revision
-`v92`, and Android `versionCode` 92. Its tag is `0.11.1-v92`. A build attempt
-does not increment the revision. Stable v92 was explicitly authorized after the
-agreed minimal phone acceptance in Preview. The current Stable release contains
-only universal Core and Full APKs. Preview remains a separate Android package.
+Правила и installation/signing matrix: [ENGINEERING](docs/ENGINEERING.md).
+Состояние кандидата: [WORK_PLAN](docs/WORK_PLAN.md). Команды ниже — процедура
+для разрешённой реализации/проверки; в DOCS_ONLY сборки и CI не запускать.
+GitHub канал сейчас Preview, Android packages Stable и Preview раздельные.
 
-## Channels and installation
+## Подготовка исходников
 
-Stable uses application ID `com.dd3boh.outertune`. Preview uses
-`com.dd3boh.outertune.preview`, so both can be installed side by side and keep
-separate app-private databases and files. They are separate apps, not a data
-migration path. Preview uses its own signing identity. Android may reject a
-replacement Preview APK for device-specific installation reasons. Preserve a
-backup/export first and try a normal update. If Android rejects it, retain the
-error and do not uninstall an application containing the only copy of data.
-Never change the public revision
-or signing key just to work around an installation failure.
-
-## Build and signing
-
-Use JDK 21 and an Android SDK with the platforms and build tools required by
-the project. Clone with submodules. Core omits the additional FFmpeg decoder;
-Full includes it through the tracked `prebuilt/ffMetadataEx-release.aar`.
-The pinned source and licenses are in [prebuilt/README.md](prebuilt/README.md).
+Использовать JDK 21 и Android SDK с platforms/build tools, указанными в Gradle
+данного checkout. Проверить версии, рабочую ветку и существующий dirty diff.
+Клонировать с submodules; существующий checkout не сбрасывать:
 
 ```text
-./gradlew :app:testPreviewCoreDebugUnitTest :app:lintPreviewCoreRelease :app:assemblePreviewCoreRelease -DskipFormatKtlint
-./gradlew :app:testStableCoreDebugUnitTest :app:testStableFullDebugUnitTest :app:lintStableCoreRelease :app:assembleStableCoreRelease :app:assembleStableFullRelease --max-workers=2 -DskipFormatKtlint
+git submodule update --init --recursive
 ```
 
-On Windows, use `gradlew.bat`. Release outputs are under
-`app/build/outputs/apk/<channel><Abi>/<buildType>/` (for example,
-`previewCore/userdebug` or `stableFull/release`); inspect the actual output
-variant before distributing it. Published Stable Core/Full and Preview Core use
-R8 and resource shrinking. CI must validate package ID, version, signing
-certificate, and SHA-256 before attaching an APK to a release.
+`media` — обязательный submodule. Core и Full используют TagLib; Full дополнительно
+использует tracked `prebuilt/ffMetadataEx-release.aar`. Не пересобирать/подменять
+upstream бинарник без необходимости. Источники и обязательства лицензии:
+[prebuilt README](prebuilt/README.md), [Modules](Modules.md).
+Целевые ABI и buildTypes проверять в текущем `app/build.gradle.kts`.
 
-Stable signing reads ignored `keystore.properties`; preserve that key to allow
-updates to existing Stable installs. Preview signing reads ignored
-`preview-keystore.properties`; keep a secure backup because losing the key
-prevents signed in-place updates to that Preview package. Do not commit either
-properties file, keystore, passwords, or signing material. Builds without the
-relevant properties are unsigned and are not publishable update packages.
+## Проверки и варианты
 
-The expected Stable certificate SHA-256 is
-`98de410a5f16c5743ca3885d4ded7850fab73730a99bfd67f5912a5d91f6b736`.
-Verify the actual APK package, version, alignment, checksum, and certificate
-before distribution. Preview's certificate SHA-256 is
-`25f64fa07f67e341a5847286f7111d59f92d189255d0cf37b1283375f340bf63`.
-Do not infer successful Play Protect review from a local
-build or signature check.
+На Windows использовать `.\gradlew.bat`; на других платформах `./gradlew`.
+Начать с конкретных tests текущего пункта, затем проверить завершённую серию:
 
-## Current iteration scope
+```text
+.\gradlew.bat :innertube:test
+.\gradlew.bat :app:testStableCoreDebugUnitTest :app:testPreviewCoreDebugUnitTest --max-workers=2
+.\gradlew.bat :app:lintStableCoreRelease :app:lintPreviewCoreRelease --max-workers=2
+.\gradlew.bat :app:assembleStableCoreRelease --max-workers=2
+.\gradlew.bat :app:assemblePreviewCoreRelease --max-workers=2
+```
 
-This v92 iteration includes work on local scanner safety and library
-preservation, local playback path recovery and stream retries, playlist-folder
-organization, playlist-to-library actions, download queue filtering/retry and
-parallelism settings, lyrics provider selection, library/playlist transfer,
-and localization. The exact user-facing summary is in [CHANGELOG.md](CHANGELOG.md).
-Use [docs/PHONE_TEST_PLAN.md](docs/PHONE_TEST_PLAN.md) for acceptance checks;
-automated tests do not establish real-device behavior. In particular, SAF
-provider behavior, Android lifecycle behavior, network retries, stream
-availability, installation/update behavior, and Play Protect outcomes require
-device or service validation.
+Для затронутого Full/source-buildability отдельно:
 
-Unit tests use deterministic provider fixtures. Live KuGou checks require
-`OUTERTUNE_LIVE_LYRICS_TESTS=true`; live Innertube checks require
-`OUTERTUNE_LIVE_YOUTUBE_TESTS=true`. Otherwise those tests are reported as
-skipped, not passed. The final review is in
-[docs/V92_FINAL_REVIEW.md](docs/V92_FINAL_REVIEW.md). The Stable release description
-links the exact replacement APK source; private CI artifacts also contain its
-source and checksum receipts. The historical v92 tag remains on its original
-commit, and the public release contains only its two APKs.
+```text
+.\gradlew.bat :app:testStableFullDebugUnitTest :app:assembleStableFullRelease --max-workers=2
+```
 
-## Source history
+Это проверки кандидата; наличие команд не означает, что они пройдены. После
+новых UI-строк: `python scripts/check_translations.py`. Перед commit: `git diff --check`.
+В старых логах встречается `-DskipFormatKtlint`, но текущие проектные Gradle scripts
+не подтверждают, что этот параметр управляет форматированием. Не полагаться на него
+как на защиту файлов; не запускать массовый auto-format вне задачи. Проверять diff
+после build/lint; review стиля остаётся обязательным. Не переименовывать
+варианты по старым upstream примерам `assembleCoreDebug` / `installFullDebug`.
 
-- Base: AsterTune `b7f58abfd3e77b7548bee353761828cfd213a0c2`.
-- `0.10.15-v90` materialized source patches from the workflow in
-  `072d8b119e6ebf210870b2447fb419a210c14a6e`.
-- The v91 source iteration added local-file playback recovery, download and
-  stream retry handling, fail-safe scanning, and playlist-folder organization.
-- Stable v92 promotes the existing `0.11.1-v92` release without moving its tag.
-  The repaired Stable Core/Full APKs use source `d38a7f35f3bfd26eb5cb82f7ea1a9f67bf67b424`.
-  Clone with submodules, check out that commit, then run
-  `git submodule update --init --recursive`; the automatic archive of the
-  historical tag is not the replacement APK source. See Git history for
-  implementation detail; this document is not a substitute for attribution
-  notices in source and dependency files.
+Outputs искать в `app/build/outputs/apk/` по фактическому variant; путь и имя
+подтвердить в receipt, а не угадывать. Release варианты используют R8/resource
+shrinking: проверить текущую конфигурацию и minified artifacts. Последовательные
+build steps позволяют определить застрявшую фазу без параллельной перегрузки.
+
+## Signing и проверка APK
+
+Обычная installation identity читает ignored `keystore.properties`, Preview —
+ignored `preview-keystore.properties`. Без соответствующей конфигурации сборка
+может быть неподписанной и непригодной для обновления. Ключи/пароли/properties
+не коммитить, не печатать и не включать в CI artifacts. Существующие keys сохранять.
+
+Использовать SDK `apksigner verify --verbose --print-certs`, `aapt dump badging`
+или доступный `apkanalyzer`, `zipalign -c -P 16 -v 4` и SHA-256 tool.
+У каждой команды указывать настоящий APK path. Ожидаемые packages/version/certs
+брать из единственной матрицы ENGINEERING. `apksigner` должен подтвердить проверку
+и единственного ожидаемого signer. Hash — фактически вычисленное значение файла.
+
+Публикуются только два универсальных Core APK одного проверенного source commit.
+Workflow `.github/workflows/build_ot_pre_release.yml` сверять с текущим исходником:
+его dirty изменения ещё требуют валидации, сам текст workflow не равен прошедшему CI.
+Сохранять source/hash receipts без signing material. Full остаётся source build.
+
+## Установка и реальные проверки
+
+Ни одна build-команда не разрешает действия с занятым телефоном. После явного
+возобновления использовать [PHONE_TEST_PLAN](docs/PHONE_TEST_PLAN.md): независимый
+Preview backup, свежий Stable export, обновление точного Preview и restore только
+в нём. Shared внешние файлы и Stable live data сохранить. Android может отвергнуть
+same-code replacement: сохранить ошибку и данные, не менять key/code и не uninstall.
+Download cache и SAF grants backup не переносит; права открыть отдельно в Preview.
+
+Live KuGou tests включаются `OUTERTUNE_LIVE_LYRICS_TESTS=true`, Innertube —
+`OUTERTUNE_LIVE_YOUTUBE_TESTS=true`. Иначе это SKIP. Реальные auth/account write
+сценарии разрешать отдельно по task scope и disposable target; не запускать
+непроверенный write test на пользовательской библиотеке.
+
+## История источников
+
+Base AsterTune: `b7f58abfd3e77b7548bee353761828cfd213a0c2`; source patches v90:
+`072d8b119e6ebf210870b2447fb419a210c14a6e`. Scanner-only Stable repair использовал
+`d38a7f35f3bfd26eb5cb82f7ea1a9f67bf67b424`; его Stable публикация позднее отозвана.
+Исторический тег не является указателем на новый replacement source. При сборке
+конкретного старого APK сначала checkout его exact commit и recursive submodules
+в безопасной отдельной рабочей копии. Не подменять новым build старые доказательства.

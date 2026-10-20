@@ -15,11 +15,15 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
-import kotlin.coroutines.Continuation
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -33,14 +37,18 @@ import kotlin.coroutines.resumeWithException
  *
  * Modeled on [com.dd3boh.outertune.utils.potoken.PoTokenWebView] for the WebView/coroutine bridge.
  */
-class CipherWebView private constructor(
-    context: Context,
-    private val config: PlayerCipherConfig,
-    private val initContinuation: Continuation<CipherWebView>,
-) {
-    private val webView = WebView(context)
-    private var sigContinuation: Continuation<String>? = null
-    private var nContinuation: Continuation<String>? = null
+internal interface CipherFunctions {
+    suspend fun deobfuscateSignature(obfuscatedSig: String): String
+    suspend fun transformNParam(n: String): String
+}
+
+internal class CipherWebView(
+    private val webView: WebView,
+) : CipherFunctions {
+    private val initContinuation = AtomicReference<CancellableContinuation<CipherWebView>?>(null)
+    private val sigContinuation = AtomicReference<CancellableContinuation<String>?>(null)
+    private val nContinuation = AtomicReference<CancellableContinuation<String>?>(null)
+    private val closed = AtomicBoolean(false)
 
     init {
         val settings = webView.settings
@@ -56,7 +64,7 @@ class CipherWebView private constructor(
         webView.webChromeClient = object : WebChromeClient() {
             override fun onConsoleMessage(m: ConsoleMessage): Boolean {
                 if (m.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
-                    Log.e(TAG, "JS error: ${m.message()} (${m.sourceId()}:${m.lineNumber()})")
+                    Log.e(TAG, "stage=cipher_js outcome=console_error")
                 }
                 return super.onConsoleMessage(m)
             }
@@ -71,6 +79,20 @@ class CipherWebView private constructor(
             "utf-8",
             null,
         )
+    }
+
+    /** Called on the main thread; owns the supplied native view during initialization. */
+    internal suspend fun loadAndAwait(cacheDir: File): CipherWebView = try {
+        withTimeoutOrNull(LOAD_TIMEOUT_MS) {
+            suspendCancellableCoroutine { cont ->
+                initContinuation.set(cont)
+                cont.invokeOnCancellation { initContinuation.compareAndSet(cont, null) }
+                if (cont.isActive) load(cacheDir)
+            }
+        } ?: throw CipherException("player.js load timed out after $LOAD_TIMEOUT_MS ms")
+    } catch (error: Exception) {
+        close()
+        throw error
     }
 
     private fun buildHtml(): String = """<!DOCTYPE html>
@@ -101,40 +123,52 @@ function transformN(n) {
 
     @JavascriptInterface
     fun onReady() {
-        Log.d(TAG, "player.js loaded, cipher ready (sigFunc=${config.sigFuncName})")
-        initContinuation.resume(this)
+        initContinuation.getAndSet(null)?.let { continuation ->
+            if (continuation.isActive) {
+                Log.d(TAG, "stage=cipher_js outcome=ready")
+                continuation.resume(this)
+            }
+        }
     }
 
     @JavascriptInterface
     fun onLoadError(error: String) {
-        Log.e(TAG, "player.js load failed: $error")
-        initContinuation.resumeWithException(CipherException("player.js load failed: $error"))
+        initContinuation.getAndSet(null)?.let {
+            if (it.isActive) {
+                Log.e(TAG, "stage=cipher_js outcome=load_failed")
+                it.resumeWithException(CipherException("player.js load failed"))
+            }
+        }
     }
 
     @JavascriptInterface
     fun onSigResult(result: String) {
-        sigContinuation?.resume(result)
-        sigContinuation = null
+        sigContinuation.getAndSet(null)?.let { if (it.isActive) it.resume(result) }
     }
 
     @JavascriptInterface
     fun onSigError(error: String) {
-        Log.e(TAG, "sig deobfuscation error: $error")
-        sigContinuation?.resumeWithException(CipherException("sig deobfuscation failed: $error"))
-        sigContinuation = null
+        sigContinuation.getAndSet(null)?.let {
+            if (it.isActive) {
+                Log.e(TAG, "stage=cipher_js outcome=signature_failed")
+                it.resumeWithException(CipherException("sig deobfuscation failed"))
+            }
+        }
     }
 
     @JavascriptInterface
     fun onNResult(result: String) {
-        nContinuation?.resume(result)
-        nContinuation = null
+        nContinuation.getAndSet(null)?.let { if (it.isActive) it.resume(result) }
     }
 
     @JavascriptInterface
     fun onNError(error: String) {
-        Log.e(TAG, "n transform error: $error")
-        nContinuation?.resumeWithException(CipherException("n transform failed: $error"))
-        nContinuation = null
+        nContinuation.getAndSet(null)?.let {
+            if (it.isActive) {
+                Log.e(TAG, "stage=cipher_js outcome=n_failed")
+                it.resumeWithException(CipherException("n transform failed"))
+            }
+        }
     }
 
     /**
@@ -142,12 +176,13 @@ function transformN(n) {
      *
      * @return the deobfuscated signature
      */
-    suspend fun deobfuscateSignature(obfuscatedSig: String): String = withContext(Dispatchers.Main) {
+    override suspend fun deobfuscateSignature(obfuscatedSig: String): String = withContext(Dispatchers.Main) {
+        if (closed.get()) throw CipherException("cipher is closed")
         withTimeoutOrNull(CALL_TIMEOUT_MS) {
             suspendCancellableCoroutine { cont ->
-                cont.invokeOnCancellation { sigContinuation = null }
-                sigContinuation = cont
-                webView.evaluateJavascript("deobfuscateSig('${escapeJsString(obfuscatedSig)}')", null)
+                sigContinuation.set(cont)
+                cont.invokeOnCancellation { sigContinuation.compareAndSet(cont, null) }
+                if (cont.isActive) webView.evaluateJavascript("deobfuscateSig('${escapeJsString(obfuscatedSig)}')", null)
             }
         } ?: throw CipherException("sig deobfuscation timed out after $CALL_TIMEOUT_MS ms")
     }
@@ -155,25 +190,35 @@ function transformN(n) {
     /**
      * Applies the player's n-transform to the throttling parameter [n].
      *
-     * @return the transformed value, or [n] unchanged if the transform does not apply
+     * @return the transformed value; invalid results are rejected by SignatureCipherManager
      */
-    suspend fun transformNParam(n: String): String = withContext(Dispatchers.Main) {
+    override suspend fun transformNParam(n: String): String = withContext(Dispatchers.Main) {
+        if (closed.get()) throw CipherException("cipher is closed")
         withTimeoutOrNull(CALL_TIMEOUT_MS) {
             suspendCancellableCoroutine { cont ->
-                cont.invokeOnCancellation { nContinuation = null }
-                nContinuation = cont
-                webView.evaluateJavascript("transformN('${escapeJsString(n)}')", null)
+                nContinuation.set(cont)
+                cont.invokeOnCancellation { nContinuation.compareAndSet(cont, null) }
+                if (cont.isActive) webView.evaluateJavascript("transformN('${escapeJsString(n)}')", null)
             }
         } ?: throw CipherException("n transform timed out after $CALL_TIMEOUT_MS ms")
     }
 
     fun close() {
-        webView.clearHistory()
-        webView.clearCache(true)
-        webView.loadUrl("about:blank")
-        webView.onPause()
-        webView.removeAllViews()
-        webView.destroy()
+        if (!closed.compareAndSet(false, true)) return
+        val reason = CancellationException("cipher closed")
+        initContinuation.getAndSet(null)?.cancel(reason)
+        sigContinuation.getAndSet(null)?.cancel(reason)
+        nContinuation.getAndSet(null)?.cancel(reason)
+        try {
+            webView.stopLoading()
+            webView.clearHistory()
+            webView.clearCache(true)
+            webView.loadUrl("about:blank")
+            webView.onPause()
+            webView.removeAllViews()
+        } finally {
+            webView.destroy()
+        }
     }
 
     private fun escapeJsString(s: String): String =
@@ -204,25 +249,21 @@ function transformN(n) {
                     File(dir, "player.js").writeText(buildInjectedPlayerJs(playerJs, config))
                 }
             }
-            return withContext(Dispatchers.Main) {
-                val holder = arrayOfNulls<CipherWebView>(1)
-                withTimeoutOrNull(LOAD_TIMEOUT_MS) {
-                    suspendCancellableCoroutine { cont ->
-                        CipherWebView(context, config, cont).also {
-                            holder[0] = it
-                            it.load(cacheDir)
-                        }
-                    }
-                } ?: run {
-                    holder[0]?.close()
-                    throw CipherException("player.js load timed out after $LOAD_TIMEOUT_MS ms")
+            var created: CipherWebView? = null
+            return try {
+                withContext(Dispatchers.Main) {
+                    CipherWebView(WebView(context)).also { created = it }.loadAndAwait(cacheDir)
                 }
+            } catch (error: Exception) {
+                // Cancellation can discard a completed result while returning to the caller's dispatcher.
+                withContext(NonCancellable + Dispatchers.Main) { created?.close() }
+                throw error
             }
         }
 
         // Injects the signature and n-transform wrappers into the player.js, inside the player's
         // IIFE so the player's own functions are in scope, and returns the modified source.
-        private fun buildInjectedPlayerJs(playerJs: String, config: PlayerCipherConfig): String {
+        internal fun buildInjectedPlayerJs(playerJs: String, config: PlayerCipherConfig): String {
             val argsStr = config.sigConstantArgs.joinToString(", ")
             val sigWrapper = """
                 window._cipherSigFunc = function(sig) {
@@ -233,11 +274,12 @@ function transformN(n) {
             // player's URL class, which applies the n-transform on read.
             val nWrapper = """
                 window._nTransformFunc = function(n) {
-                    try {
-                        var u = new g.${config.nClass}('$N_PROBE_URL' + n, true);
-                        var t = u.get('n');
-                        return (t && t !== n) ? t : n;
-                    } catch (e) { return n; }
+                    var u = new g.${config.nClass}('$N_PROBE_URL' + encodeURIComponent(n), true);
+                    var t = u.get('n');
+                    if (!t || t === n || String(t).indexOf('enhanced_except_') === 0) {
+                        throw new Error('n transform failed');
+                    }
+                    return t;
                 };
             """.trimIndent()
             val wrapper = "; $sigWrapper $nWrapper"

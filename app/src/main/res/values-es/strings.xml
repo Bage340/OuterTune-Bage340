@@ -300,6 +300,12 @@
     <string name="playlist_library_empty">Esta lista no tiene canciones para añadir.</string>
     <string name="playlist_library_failed">No se pudieron añadir las canciones de la lista a la biblioteca.</string>
     <string name="playlist_library_in_progress">Añadiendo las canciones de la lista a la biblioteca…</string>
+    <string name="playlist_add_progress">Se han añadido %1$d de %2$d canciones</string>
+    <string name="playlist_add_preparing">Preparando canciones…</string>
+    <string name="playlist_add_reconciling">Comprobando cambios en la lista de reproducción…</string>
+    <string name="playlist_add_failed">La adición se ha detenido. Se han conservado las canciones confirmadas; comprueba la lista antes de volver a intentarlo.</string>
+    <string name="playlist_add_reconciliation_failed">No se ha podido comprobar la lista de reproducción. Sincronízala antes de añadir canciones de nuevo.</string>
+    <string name="playlist_add_busy">Esta lista de reproducción ya se está actualizando.</string>
     <string name="download_parallelism_title">Descargas simultáneas</string>
     <string name="download_parallelism_description">Descarga hasta 3 canciones a la vez. Descargar más puede aumentar los errores de red.</string>
     <string name="download_shared_directory_warning">Usa carpetas de descarga distintas para las versiones estable y de vista previa para evitar que ambas aplicaciones escriban en los mismos archivos.</string>

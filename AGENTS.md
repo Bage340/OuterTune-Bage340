@@ -1,22 +1,71 @@
-# OuterTune-Bage340 maintainer rules
+# OuterTune-Bage340: обязательный вход для исполнителя
 
-This is the public `Bage340/OuterTune-Bage340` fork of OuterTune. Preserve YouTube Music and local-music functionality, installed-user data, signing continuity, upstream attribution, and source-buildability. Do not make destructive database migrations or commit credentials, keystores, cookies, tokens, local media, or private diagnostics.
+Проект — публичный форк `Bage340/OuterTune-Bage340`. Сохранять YouTube Music,
+локальную музыку, данные установленных пользователей, подписи, авторство и
+возможность собрать исходники. Актуальные указания пользователя имеют приоритет
+над проектными документами; системные и developer-инструкции остаются выше.
 
-## Version and release channels
+## При начале и возобновлении работы
 
-- The upstream-aligned base version is currently `0.11.1`. The fork revision uses **`vXX`**, never `rXX`; `v92` corresponds to Android `versionCode` 92.
-- The active development revision is **`0.11.1 v92`**, tag **`0.11.1-v92`**. Commit count and APK build attempts do not increment it. Fix and replace the existing v92 prerelease as often as needed without creating v93.
-- Stable and Preview are distinct installable Android packages and signing identities. A channel change does not change the public revision. Never use the Stable signing key for Preview or overwrite one channel's private data with the other.
-- Publish/update a GitHub **prerelease** with the tested signed Preview APK and concise user-facing plus technical notes after requested technical changes. The current v92 prerelease was already authorized. Do **not** publish or promote a full/stable release until the user explicitly confirms phone testing and requests it. Promotion keeps the same `0.11.1-v92` tag/revision; only the next separate development cycle after accepted Stable v92 starts v93.
-- An APK with the same package and `versionCode` may not install over a different same-code build on every device. Do not silently change the public revision or promise in-place updating; document uninstall/data-backup steps or a separately justified internal build counter if required. Existing Stable installations must remain upgrade-compatible.
+1. Прочитать **полностью** [правила](docs/ENGINEERING.md) и
+   [живой план](docs/WORK_PLAN.md), включая ограничения, состояние и журнал проверок.
+   Эти документы обязательны и в новом чате, даже если пользователь их не упомянул.
+2. Проверить применимые `AGENTS.override.md` / вложенные `AGENTS.md`, текущую
+   ветку, `git status --short` и `git worktree list --porcelain`. Не считать этот
+   checkout автоматически последним кандидатом: незавершённый код может быть
+   в указанной в плане рабочей ветке. Сохранить чужие и незакоммиченные изменения.
+3. Выбрать **один** текущий пункт плана в пределах запроса. Прочитать относящиеся
+   к нему процедуры из карты документов в ENGINEERING. Не выполнять архивные планы
+   как текущие распоряжения. Если обязательный документ недоступен, сначала
+   восстановить контекст, не начинать потенциально опасные действия по догадке.
+4. По ходу работы обновлять WORK_PLAN: решения, изменения, проверенные результаты,
+   риски, блокеры и следующий конкретный шаг. При завершении сверить его с кодом,
+   тестами, Issues и реальными артефактами. Не отмечать отсутствующее доказательство
+   как PASS и не переходить к следующему пункту с незакрытым обязательным критерием.
 
-## Engineering workflow
+## Постоянные ограничения
 
-- Inspect affected code, tests, build configuration, runtime evidence and existing mechanisms before editing. Make a proportional plan for non-trivial work; favor root-cause fixes and regression tests.
-- New user-visible strings belong in every maintained Android locale, with valid escaping/placeholders; run `scripts/check_translations.py`.
-- For non-trivial features/bugs, maintain a useful GitHub Issue with labels/milestone and verification status. Close only after the feature is genuinely finished; leave device-only checks open until the user verifies them. Avoid activity-graph churn.
-- After a substantial change, check whether source, tests, English/Russian README, changelog, docs, build instructions, CI, screenshots, release notes, labels, milestone, and version metadata need updating. Change only what the work warrants.
-- Verify relevant Gradle unit tests, build variants, signing/package/version identity, `git diff --check`, translation audit, and a proportionate quality/security review. Device-only behavior must be described as unverified until actually tested.
-- Never treat a green CI build as proof of offline playback, lyrics quality, SAF access, Play Protect acceptance, or Android update semantics on the user's phone.
+- `versionName = 0.11.1`, `versionCode = 92`, ревизия `v92`, тег `0.11.1-v92`.
+  Попытка сборки или новый коммит не открывает v93 и не перемещает исторический тег.
+- Текущий режим поставки — один **Preview prerelease с двумя Core APK**:
+  обычный Stable package с прежней Stable подписью и отдельный Preview package
+  с прежней Preview подписью. Подробности: ENGINEERING и
+  [процедура публикации](docs/RELEASE_POLICY.md). Full сохраняется для сборки из
+  исходников. GitHub Stable был отозван; новая Stable-публикация требует нового
+  прямого запроса владельца. Не путать канал релиза с Android package.
+- Не очищать/сбрасывать данные, не делать разрушительные миграции, не менять ключи,
+  не коммитить секреты, резервные копии, базы, личные медиа и диагностику.
+- Телефон вновь доступен20октября: владелец явно подключил и предоставил его
+  в текущем чате. Разрешена приёмка B3; при новой паузе никаких ADB/
+  devices/logcat/чтения/установок/backup до явного нового возвращения.
+  Установлен source117/finite Range APKafe11…без очистки, installed hash совпал.
+  Matched owncontrol10:3полные сетевые загрузки, медиана100.268→1.410s,
+  71.11× на данном маршруте/формате; не универсальная гарантия. Cold offline
+  seek/EOS всех трёх own controls PASS. Уведомление принято владельцем.
+  B3 DONE20октября: batch1/2/3, body peak3, partial restart, live403,
+  isolated Android storage/cipher8PASS и финальная сохранность проверены.
+  С разрешения владельца восстановлены18исходных Preview очередей/3101вхождение;
+  остальные свежие данные/settings неизменны. Stable не обновлялась/не
+  восстанавливалась; её сегодняшние изменения подтверждены владельцем и сохранены.
+  VPN не тронут, parallelism1/radios восстановлены. Полные границы доказательств:
+  docs/V92_B3_RANGE_ACCEPTANCE_2026-10-20.md. Новый запрос20октября ПОСЛЕ B3:
+  собрать и установить обычный Stable package с B3 без потери данных, затем
+  продолжать WORK_PLAN. Это разрешает update Stable, но не restore/clear и не
+  автоматическую GitHub Stable publication. Владелец отдельно разрешил B4:
+  создать отдельный тестовый YouTube Music playlist; существующие не менять.
+  Сначала завершить Stable update acceptance, затем B4, B5, B6 по их gates.
+  Для S0 владелец отдельно разрешил commit/push текущего проверенного кандидата
+  в существующую рабочую ветку и CI-подпись прежним Stable key (локально его нет).
+  Это не разрешает публикацию, новую ветку/version/tag или замену ключей.
+- Запрос18октября: повторно закончить доступную локальную B3, затем начать
+  локальную B4. Историческое исключение выполнено; B4 WAITING_DEVICE/account
+  permission. Разрешение B4 account test получено20октября после завершения B3;
+  актуальная очередь и добавленные F5/F6 определяются WORK_PLAN.
+- Запрос от 2026-10-13 возобновляет локальную техническую работу B1 → B2 → B3
+  по NETWORK v92. Запрос2026-10-15 разрешает продолжение device acceptance B3.
+  Новые функции и публикация
+  ждут своих критериев и разрешения. Текущий режим и доказательства — в WORK_PLAN.
 
-See [release policy](docs/RELEASE_POLICY.md) and [build guide](CUSTOM_BUILD.md).
+Процедуры: [сборка](CUSTOM_BUILD.md), [вклад в проект](CONTRIBUTING.md),
+[приёмка на телефоне](docs/PHONE_TEST_PLAN.md). Исторические отчёты — свидетельства
+для их даты и исходников, а не подтверждение текущего кандидата.

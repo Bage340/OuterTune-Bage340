@@ -284,6 +284,12 @@
     <string name="playlist_library_empty">ఈ ప్లేలిస్ట్‌లో జోడించడానికి పాటలు లేవు.</string>
     <string name="playlist_library_failed">ప్లేలిస్ట్ పాటలను లైబ్రరీకి జోడించలేకపోయాము.</string>
     <string name="playlist_library_in_progress">ప్లేలిస్ట్ పాటలను లైబ్రరీకి జోడిస్తున్నాము…</string>
+    <string name="playlist_add_progress">%2$d పాటల్లో %1$d జోడించబడ్డాయి</string>
+    <string name="playlist_add_preparing">పాటలను సిద్ధం చేస్తోంది…</string>
+    <string name="playlist_add_reconciling">ప్లేలిస్ట్ మార్పులను తనిఖీ చేస్తోంది…</string>
+    <string name="playlist_add_failed">జోడించడం ఆగిపోయింది. నిర్ధారించిన పాటలు ఉంచబడ్డాయి; మళ్లీ ప్రయత్నించే ముందు ప్లేలిస్ట్‌ను తనిఖీ చేయండి.</string>
+    <string name="playlist_add_reconciliation_failed">ప్లేలిస్ట్‌ను తనిఖీ చేయలేకపోయింది. మళ్లీ జోడించే ముందు దాన్ని సమకాలీకరించండి.</string>
+    <string name="playlist_add_busy">ఈ ప్లేలిస్ట్ ఇప్పటికే నవీకరించబడుతోంది.</string>
     <string name="download_parallelism_title">సమాంతర డౌన్‌లోడ్‌లు</string>
     <string name="download_parallelism_description">ఒకేసారి గరిష్ఠంగా 3 పాటలను డౌన్‌లోడ్ చేయండి. అంతకంటే ఎక్కువైతే నెట్‌వర్క్ లోపాలు పెరగవచ్చు.</string>
     <string name="download_shared_directory_warning">రెండు యాప్‌లు ఒకే ఫైళ్లలో రాయకుండా Stable, Preview కోసం వేర్వేరు డౌన్‌లోడ్ ఫోల్డర్‌లను ఉపయోగించండి.</string>

@@ -284,6 +284,12 @@
     <string name="playlist_library_empty">В този плейлист няма песни за добавяне.</string>
     <string name="playlist_library_failed">Песните от плейлиста не можаха да бъдат добавени в библиотеката.</string>
     <string name="playlist_library_in_progress">Песните от плейлиста се добавят в библиотеката…</string>
+    <string name="playlist_add_progress">Добавени са %1$d от %2$d песни</string>
+    <string name="playlist_add_preparing">Подготовка на песните…</string>
+    <string name="playlist_add_reconciling">Проверка на промените в плейлиста…</string>
+    <string name="playlist_add_failed">Добавянето е спряно. Потвърдените песни са запазени; проверете плейлиста, преди да опитате отново.</string>
+    <string name="playlist_add_reconciliation_failed">Плейлистът не може да бъде проверен. Синхронизирайте го, преди да добавяте отново.</string>
+    <string name="playlist_add_busy">Този плейлист вече се обновява.</string>
     <string name="download_parallelism_title">Паралелно изтегляне</string>
     <string name="download_parallelism_description">Изтегляйте до 3 песни едновременно. Повече песни може да увеличат мрежовите грешки.</string>
     <string name="download_shared_directory_warning">Използвайте различни папки за изтегляне за стабилната и предварителната версия, за да избегнете записването на файлове от двете приложения в една и съща папка.</string>

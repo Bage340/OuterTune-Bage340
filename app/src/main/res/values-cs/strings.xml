@@ -293,6 +293,12 @@
     <string name="playlist_library_empty">V tomto playlistu nejsou žádné skladby k přidání.</string>
     <string name="playlist_library_failed">Skladby z playlistu se nepodařilo přidat do knihovny.</string>
     <string name="playlist_library_in_progress">Přidávání skladeb z playlistu do knihovny…</string>
+    <string name="playlist_add_progress">Přidáno %1$d z %2$d skladeb</string>
+    <string name="playlist_add_preparing">Příprava skladeb…</string>
+    <string name="playlist_add_reconciling">Kontrola změn playlistu…</string>
+    <string name="playlist_add_failed">Přidávání bylo zastaveno. Potvrzené skladby byly zachovány; před dalším pokusem zkontrolujte playlist.</string>
+    <string name="playlist_add_reconciliation_failed">Playlist se nepodařilo zkontrolovat. Před dalším přidáváním jej synchronizujte.</string>
+    <string name="playlist_add_busy">Tento playlist se již aktualizuje.</string>
     <string name="download_parallelism_title">Paralelní stahování</string>
     <string name="download_parallelism_description">Stahujte až 3 skladby současně. Více stahování může zvýšit počet chyb sítě.</string>
     <string name="download_shared_directory_warning">Pro stabilní a preview verzi použijte různé složky pro stahování, aby obě aplikace nezapisovaly do stejných souborů.</string>

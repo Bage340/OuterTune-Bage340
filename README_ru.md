@@ -1,8 +1,16 @@
 # OuterTune-Bage340
 
+> Для работы над проектом: [AGENTS](AGENTS.md), [единые правила](docs/ENGINEERING.md),
+> [живой последовательный план](docs/WORK_PLAN.md). Последний сетевой/playlist кандидат
+> ещё не завершён; новая подписанная пара APK не опубликована. План поставки — один
+> Preview prerelease с обычным Stable Core и отдельным Preview Core для тестов.
+> Локальные проверки транспорта и гонок плейлиста B1/B2 пройдены; приёмка полных
+> загрузок на телефоне с точным кандидатом ещё требуется. Локальные регрессии B4
+> также пройдены; проверка настоящего аккаунта и телефона остаётся открытой.
+
 [![Значок приложения OuterTune](assets/outertune.webp)](assets/outertune.webp)
 
-[![Последняя версия](https://img.shields.io/github/v/release/Bage340/OuterTune-Bage340?sort=semver)](https://github.com/Bage340/OuterTune-Bage340/releases)
+[![Последняя версия](https://img.shields.io/github/v/release/Bage340/OuterTune-Bage340?include_prereleases&sort=semver)](https://github.com/Bage340/OuterTune-Bage340/releases)
 [![Сборка](https://github.com/Bage340/OuterTune-Bage340/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/Bage340/OuterTune-Bage340/actions/workflows/build.yml)
 [![Лицензия](https://img.shields.io/github/license/Bage340/OuterTune-Bage340)](LICENSE)
 
@@ -30,23 +38,31 @@
 
 ## Установка или сборка
 
-[Ревью v92 от 2026-10-08](docs/V92_MEGA_REVIEW_2026-10-08.md) описывает
-последние исправления и оставшиеся проверки приёмки. Неизвестный формат старого
-частичного кеша отклоняется для сохранности аудио; успешная синхронизация аккаунта
-и приёмка на телефоне проверяются отдельно от исходного кода и сборки.
+v92 ведётся в режиме **Preview prerelease** (Android `versionCode` 92), тег
+`0.11.1-v92`. Публикация Stable отозвана 12 октября. Следующая проверенная поставка
+будет содержать два универсальных Core APK одних исходников: обычный пакет с
+прежней подписью Stable для пользовательских данных и отдельный Preview с прежней
+подписью Preview для тестов. Full остаётся доступен для сборки из исходников.
+Последний сетевой/playlist кандидат и новая пара APK пока не приняты и не
+опубликованы; фактические результаты находятся в [живом плане](docs/WORK_PLAN.md).
 
-Текущий релиз — **OuterTune 0.11.1 v92 — Stable** (Android `versionCode` 92), тег `0.11.1-v92`. Скачайте [Core universal](https://github.com/Bage340/OuterTune-Bage340/releases/download/0.11.1-v92/OuterTune-Bage340-0.11.1-v92-stable-core.apk) для большинства пользователей или [Full universal](https://github.com/Bage340/OuterTune-Bage340/releases/download/0.11.1-v92/OuterTune-Bage340-0.11.1-v92-stable-full.apk) для дополнительной поддержки аудиоформатов. В релизе оставлены только эти два Stable APK; Preview — отдельное приложение и не входит в Stable-релиз.
-
-Stable сохраняет пакет `com.dd3boh.outertune` и прежний ключ подписи. Сохраните резервную копию/экспорт и сначала попробуйте обычное обновление Stable. Preview использует `com.dd3boh.outertune.preview` с отдельными данными; установка Stable не переносит их автоматически. Если Android отклонит установку, сохраните текст ошибки и не удаляйте единственную копию данных. Исправленные подписанные Core и Full обновили Stable на Poco с Android 13 поверх прежней установки и с versionCode 92. Проверены оба способа сканирования, восстановление доступа, ошибка/повтор и локальное воспроизведение. См. [правила релизов](docs/RELEASE_POLICY.md), [заметки о сборке](CUSTOM_BUILD.md) и [проверку сканера](docs/V92_SCANNER_FIX_2026-10-12.md).
-
-Обе Stable-сборки собраны из исходного кода `d38a7f35f3bfd26eb5cb82f7ea1a9f67bf67b424`. Исторический тег сохранён; его автоматический архив исходников старше этих APK. Для сборки точного исходника выберите commit ниже.
+Используйте только проверенные опубликованные assets на странице
+[Releases](https://github.com/Bage340/OuterTune-Bage340/releases). Перед обновлением
+сохраните резервную копию. Для реалистичных тестов сохраните независимый backup
+Preview и восстановите свежий обычный backup Stable только в Preview. Кеш аудио
+и разрешения Android на папки не переносятся. После restore отдельно откройте
+Preview и проверьте package. Если Android отклонит same-code обновление, сохраните
+ошибку и данные; не удаляйте единственную установку. Source commit и APK hashes
+относятся к конкретному релизу, а не автоматически к архиву исторического тега.
+См. [процедуру релиза](docs/RELEASE_POLICY.md), [сборку](CUSTOM_BUILD.md) и
+[проверки на телефоне](docs/PHONE_TEST_PLAN.md).
 
 Для сборки из исходного кода клонируйте этот репозиторий вместе с подмодулями и используйте Android Studio или Gradle Wrapper:
 
 ```bash
 git clone --recurse-submodules https://github.com/Bage340/OuterTune-Bage340.git
 cd OuterTune-Bage340
-git checkout d38a7f35f3bfd26eb5cb82f7ea1a9f67bf67b424
+git checkout main
 git submodule update --init --recursive
 
 # Отладочный APK Core

@@ -284,6 +284,12 @@
     <string name="playlist_library_empty">Bu çalma listesinde eklenecek şarkı yok.</string>
     <string name="playlist_library_failed">Çalma listesindeki şarkılar kitaplığa eklenemedi.</string>
     <string name="playlist_library_in_progress">Çalma listesindeki şarkılar kitaplığa ekleniyor…</string>
+    <string name="playlist_add_progress">%2$d şarkıdan %1$d tanesi eklendi</string>
+    <string name="playlist_add_preparing">Şarkılar hazırlanıyor…</string>
+    <string name="playlist_add_reconciling">Çalma listesi değişiklikleri kontrol ediliyor…</string>
+    <string name="playlist_add_failed">Ekleme durduruldu. Onaylanan şarkılar korundu; yeniden denemeden önce çalma listesini kontrol edin.</string>
+    <string name="playlist_add_reconciliation_failed">Çalma listesi kontrol edilemedi. Yeniden eklemeden önce eşitleyin.</string>
+    <string name="playlist_add_busy">Bu çalma listesi zaten güncelleniyor.</string>
     <string name="download_parallelism_title">Paralel indirmeler</string>
     <string name="download_parallelism_description">Aynı anda en fazla 3 şarkı indirin. Daha fazlası ağ hatalarını artırabilir.</string>
     <string name="download_shared_directory_warning">İki uygulamanın da aynı dosyalara yazmasını önlemek için Stable ve Preview sürümlerinde farklı indirme klasörleri kullanın.</string>

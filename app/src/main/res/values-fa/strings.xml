@@ -242,6 +242,12 @@
     <string name="playlist_library_empty">این فهرست پخش آهنگی برای افزودن ندارد.</string>
     <string name="playlist_library_failed">افزودن آهنگ‌های فهرست پخش به کتابخانه ممکن نشد.</string>
     <string name="playlist_library_in_progress">در حال افزودن آهنگ‌های فهرست پخش به کتابخانه…</string>
+    <string name="playlist_add_progress">%1$d از %2$d آهنگ اضافه شد</string>
+    <string name="playlist_add_preparing">در حال آماده‌سازی آهنگ‌ها…</string>
+    <string name="playlist_add_reconciling">در حال بررسی تغییرات فهرست پخش…</string>
+    <string name="playlist_add_failed">افزودن متوقف شد. آهنگ‌های تأییدشده حفظ شده‌اند؛ پیش از تلاش دوباره، فهرست پخش را بررسی کنید.</string>
+    <string name="playlist_add_reconciliation_failed">بررسی فهرست پخش ممکن نشد. پیش از افزودن دوباره، آن را همگام‌سازی کنید.</string>
+    <string name="playlist_add_busy">این فهرست پخش هم‌اکنون در حال به‌روزرسانی است.</string>
     <string name="download_parallelism_title">بارگیری‌های هم‌زمان</string>
     <string name="download_parallelism_description">هم‌زمان حداکثر ۳ آهنگ بارگیری کنید. بارگیری تعداد بیشتر ممکن است خطاهای شبکه را افزایش دهد.</string>
     <string name="download_shared_directory_warning">برای نسخه‌های پایدار و پیش‌نمایش از پوشه‌های بارگیری جداگانه استفاده کنید تا هر دو برنامه روی فایل‌های یکسان ننویسند.</string>

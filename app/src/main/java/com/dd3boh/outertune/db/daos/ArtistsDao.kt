@@ -18,6 +18,7 @@ import com.dd3boh.outertune.db.entities.ArtistEntity
 import com.dd3boh.outertune.db.entities.LocalArtistThumbnail
 import com.dd3boh.outertune.db.entities.Song
 import com.dd3boh.outertune.db.entities.SongArtistMap
+import com.dd3boh.outertune.db.entities.SongEntity
 import com.dd3boh.outertune.extensions.reversed
 import com.dd3boh.outertune.ui.utils.resize
 import com.zionhuang.innertube.pages.ArtistPage
@@ -33,11 +34,12 @@ import java.time.LocalDateTime
 interface ArtistsDao {
 
     // region Gets
+    // Persisted download timestamps 0 and 1 mean invalid and in-progress, not completed.
     @Query("""
         SELECT 
             artist.*,
             COUNT(song.id) AS songCount,
-            SUM(CASE WHEN song.dateDownload IS NOT NULL THEN 1 ELSE 0 END) AS downloadCount
+            SUM(CASE WHEN song.dateDownload > 1 THEN 1 ELSE 0 END) AS downloadCount
         FROM artist
             LEFT JOIN song_artist_map sam ON artist.id = sam.artistId
             LEFT JOIN song ON sam.songId = song.id AND song.inLibrary IS NOT NULL
@@ -59,7 +61,7 @@ interface ArtistsDao {
         SELECT 
             artist.*,
             COUNT(song.id) AS songCount,
-            SUM(CASE WHEN song.dateDownload IS NOT NULL THEN 1 ELSE 0 END) AS downloadCount
+            SUM(CASE WHEN song.dateDownload > 1 THEN 1 ELSE 0 END) AS downloadCount
         FROM artist
             LEFT JOIN song_artist_map sam ON artist.id = sam.artistId
             LEFT JOIN song ON sam.songId = song.id
@@ -75,7 +77,7 @@ interface ArtistsDao {
         SELECT 
             artist.*,
             COUNT(song.id) AS songCount,
-            SUM(CASE WHEN song.dateDownload IS NOT NULL THEN 1 ELSE 0 END) AS downloadCount
+            SUM(CASE WHEN song.dateDownload > 1 THEN 1 ELSE 0 END) AS downloadCount
         FROM artist
             LEFT JOIN song_artist_map sam ON artist.id = sam.artistId
             LEFT JOIN song ON sam.songId = song.id
@@ -109,7 +111,7 @@ interface ArtistsDao {
         SELECT 
             artist.*,
             COUNT(song.id) AS songCount,
-            SUM(CASE WHEN song.dateDownload IS NOT NULL THEN 1 ELSE 0 END) AS downloadCount
+            SUM(CASE WHEN song.dateDownload > 1 THEN 1 ELSE 0 END) AS downloadCount
         FROM artist
             LEFT JOIN song_artist_map sam ON artist.id = sam.artistId
             LEFT JOIN song ON sam.songId = song.id
@@ -128,7 +130,7 @@ interface ArtistsDao {
     """)
     fun mostPlayedArtists(fromYear: Int, fromMonth: Int, limit: Int = 6): Flow<List<Artist>>
 
-    @RawQuery(observedEntities = [ArtistEntity::class])
+    @RawQuery(observedEntities = [ArtistEntity::class, SongEntity::class, SongArtistMap::class])
     fun _getArtists(query: SupportSQLiteQuery): Flow<List<Artist>>
 
     fun artists(filter: ArtistFilter, sortType: ArtistSortType, descending: Boolean, localOnly: Boolean? = null): Flow<List<Artist>> {
@@ -151,7 +153,7 @@ interface ArtistsDao {
         }
 
         val having = when (filter) {
-            ArtistFilter.DOWNLOADED -> "AND downloadCount > 0"
+            ArtistFilter.DOWNLOADED -> "AND COUNT(song.dateDownload) > 0"
             else -> ""
         }
 
@@ -159,7 +161,7 @@ interface ArtistsDao {
             SELECT 
                 artist.*,
                 COUNT(song.id) AS songCount,
-                SUM(CASE WHEN song.dateDownload IS NOT NULL THEN 1 ELSE 0 END) AS downloadCount
+                SUM(CASE WHEN song.dateDownload > 1 THEN 1 ELSE 0 END) AS downloadCount
             FROM artist
                 LEFT JOIN song_artist_map sam ON artist.id = sam.artistId
                 LEFT JOIN song ON sam.songId = song.id
@@ -185,7 +187,7 @@ interface ArtistsDao {
         SELECT 
             artist.*,
             COUNT(song.id) AS songCount,
-            SUM(CASE WHEN song.dateDownload IS NOT NULL THEN 1 ELSE 0 END) AS downloadCount
+            SUM(CASE WHEN song.dateDownload > 1 THEN 1 ELSE 0 END) AS downloadCount
         FROM artist
             LEFT JOIN song_artist_map sam ON artist.id = sam.artistId
             LEFT JOIN song ON sam.songId = song.id

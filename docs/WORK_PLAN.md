@@ -1,0 +1,1630 @@
+# Живой план OuterTune-Bage340
+
+> Для исполнителя: сначала полностью прочитать [ENGINEERING](ENGINEERING.md).
+> Выполнять план по одному пункту через применимый workflow executing-plans;
+> конкретный запрос владельца определяет разрешённый объём. Архивные планы не
+> разрешают продолжить задачи или параллельно реализовывать следующие пункты.
+
+**Обновлено:** 2026-10-20. **Режим:** S0 ACTIVE — немедленный Stable-package update с завершённой B3, затем продолжение плана.
+**Цель текущего запроса:** установить B3 в обычную Stable на телефоне с сохранением данных; затем B4→B5→B6 и приоритетный backlog ниже.
+**Телефон:** доступен по новому прямому сообщению владельца20октября.
+Fresh installed hashes/радио и native Preview backup проверены;
+B4 account test отдельно разрешён: только новый owned disposable playlist,
+существующие remote playlists не менять. Публикация Stable автоматически не разрешена.
+**Архитектура:** существующие Android/Room/Innertube/Media3 механизмы; корневые
+исправления без переписывания библиотеки и без изменения signing/version.
+**Стек:** Kotlin, Compose, Room, coroutines, Ktor/OkHttp, Media3; версии брать
+из текущих Gradle locks/configuration, а не из старых заметок.
+**Спецификация:** решения владельца, записанные ниже, и ENGINEERING.
+
+## 1. Единственный текущий пункт и порядок
+
+**Текущий пункт: S0 — ACTIVE, Stable update без clear/restore. B3 DONE.**
+B4 готова к device acceptance после S0; владелец явно разрешил отдельный новый
+тестовый YouTube Music playlist, >50tracks/repeats/cancel/sync. Одновременно один ACTIVE.
+Приёмка B3 и ограничения: [итог20октября](V92_B3_RANGE_ACCEPTANCE_2026-10-20.md).
+**Установленный кандидат:** source117 с finite download-only Range/HTTP EOF guard,
+manifest1618e8d919c4d1b81a45e39f6261ae6b70471babd10d0f0b3085377c06a02540.
+Matrix506×3=1518PASS,81suites/variant,0fail/error/skip; Core lint0Error/Fatal
+(340/339Warnings+3Hints), minified Preview SUCCESS9m49s. Private range-preview.apk
+SHA256afe11ebafedf53b1050e331092072e5796e3266a3d544d7d7edc183cd34abdb1.
+Original Preview signer/package/version92/16KiB/R8 guard strings PASS; update-r
+без clear, extracted installed hash MATCH19и20октября. Дополнительные androidTest
+fixtures не меняют release production source; Android storage6+cipher2=8PASS.
+После release matrix добавлен только403 regression:19Range tests×3=57PASS;
+финальный source121 manifest43ac98168e8730c278cd831cd7aedf4b1abd97685852e9c30214239bdcfd440d.
+Все116остальных файлов исходного117manifest неизменны; четыре новых androidTest
+файла и расширенный unit test не входят в установленный release APK.
+Предыдущий проверенный checkpoint18октября: manifest7fbc6023…e462b6,
+483×3=1449PASS, оба Core lint0Error/Fatal, Preview APK30b737…ddaed9c.
+Он сохранён private как baseline. Telemetryad49…сохранена как slow-body baseline;
+текущая installedafe11…; публикации нет. Production/test review предыдущего source
+не переносится автоматически на новую правку.
+**Предыдущий установленный baseline (сохранён для отката):** source114/manifest7fbc…/APK
+30b73774a4d3e868041395d615b76f8ccbe3dd86a9d15292466ad5874ddaed9c.
+Fresh native snapshots integrity/FK PASS; original3completed сохранены;
+parallelism1, radio flags0/1/1, VPN не переключался. Текущий batch3 доказал
+body/resolution peak3; собственные controls4/9/10 полностью готовы и прошли
+offline seek/EOS. После force-stop в теле442368bytes сохранены, остаток3353139
+докачан точно. Готовность fixture9/11: два заведомо недоступных — конечный отказ.
+Разрешённое recovery выполнено:18исходных очередей/3101вхождение точно, включая
+ID/порядок/повторы/shuffle; два post-export с cold restart и третий финальный
+экспорт подтвердили сохранность всех остальных свежих таблиц/settings.
+Stable APK неизменна; два сегодняшних read-only export совпали по всем таблицам
+и settings. Отличия от вчерашнего Stable — подтверждённое владельцем использование
+до подключения телефона, включая замену очереди796→6; они сохранены без отката.
+**Новый S0 gate:** fresh native Stable backup/CRC/quick_check/FK и settings;
+source121 unchanged; собрать signed minified universal stableCoreRelease,
+проверить package/version/единственный original Stable cert/16KiB/hash;
+update-r без clear, installed hash, fresh post-export/all-table/settings сравнение
+и cold launch. Не восстанавливать старые Stable данные и не заменять их Preview.
+Private rollback APK и актуальный backup сохранить. При signature/code refusal
+остановиться без uninstall/version bump. Локальная сборка20октябряSUCCESS3m30s,
+но unsigned: оригинального Stable keystore/properties локально нет; не установлена.
+Владелец отдельно разрешил commit+push проверенного кандидата в текущую рабочую
+ветку для CI с прежним защищённым Stable key; наличие нужных protected secret
+names подтверждено read-only GitHub metadata (значения не читались). Это исключение разрешает source
+integration только ради подписанной сборки, не release/tag/version change.
+Один свежий независимый Sol review выявил fail-open `! grep` в Bash CI identity
+gate. Исправлено на explicit if/exit1; новый native Bash regression6cases дал
+4RED на старом gate, затем6PASS,0SKIP. Проверка идёт до signing step. Review
+подтвердил снятие blocker; новых Critical/Important findings нет. App/Innertube
+production source неизменен относительно принятой B3; delta только CI+его тест.
+**Скорость:** matched full-network median100.268→1.410s,71.11×; точные bytes,
+тот же VISIONOS/itag251/HIGH/parallelism1, VPN не тронут. Не универсальная гарантия.
+Notification-question отправлено и принято владельцем. Все три offline/seek/EOS PASS.
+B4local завершена18октября; device/account приёмка ещё не выполнена, разрешение
+на isolated test получено20октября. После S0 продолжать последовательно B4/B5/B6;
+не объявлять следующие gates пройденными заранее. F backlog после багов.
+
+### Следующий запуск: короткий порядок после завершения B3
+
+1. Прочитать ENGINEERING/этот план, сверить настоящий dirty worktree:
+   C:\Users\bage\.codex\worktrees\scanner-library-l10n\OuterTune,
+   codex/fix-scanner-library-l10n, HEAD2662e90275ab906864cf4af544a622535e44afb2.
+   Final receipts — private outertune-range-20261019/final-b3-acceptance.json и
+   final-preservation-result.json; installed Previewafe11… Не заменять main кодом.
+2. Завершить новый S0 update gate из fresh текущих данных, затем B4. B3 завершена;
+   не переоткрывать старые RED/PAUSED snapshots как текущие задания.
+   Не повторять проверки без новой причины. Сохранить dirty worktree и backups.
+   Диагностические debug/test packages удалены после сверки их точных hashes;
+   обычные Preview/Stable не удалялись. Никаких новых изменений очередей.
+3. Для S0 commit/push текущего проверенного кандидата и CI явно разрешены.
+   Телефон разрешён для S0 и дальнейшего плана; B4 account writes — только в новом
+   явно разрешённом owned test playlist. Сначала сверить fresh state и scope;
+   при новой паузе любые обращения к телефону запрещены.
+4. B4 permission получено20октября; существующие remote playlists не редактировать.
+   Проверить новый playlist,
+   >50ordered occurrences, повторы/set IDs, progress/cancel/readback/restart/normal
+   sync. Локальные transport/Room fixtures не доказывают server policy/readiness.
+
+Подробные B3 fixtures/private paths/границы: [checkpoint15октября](V92_B3_CONTINUE_2026-10-15.md)
+и [ledger15–16октября](V92_NETWORK_PHONE_2026-10-15.md). Это исторические
+device snapshots; текущие source/режим/исключение18октября определяются здесь.
+B1/B2 не переоткрывать по старым RED. Commit/push/публикация/новая версия/tag
+не выполнялись. Нужная приёмка — [PHONE_TEST_PLAN](PHONE_TEST_PLAN.md).
+
+| Порядок | ID | Пункт | Статус на 2026-10-20 |
+| --- | --- | --- | --- |
+| 0 | D0 | Свести правила, обновить план и вход для новых чатов | DONE — документация проверена; код не изменён этой задачей |
+| 1 | B1 | Закончить запрет повторной отправки remote mutations | DONE — socket single-send + error outcome, Innertube GREEN, review |
+| 2 | B2 | Закончить общее владение целью синхронизации/добавления | DONE — shared-target/Room 36 PASS, targeted review |
+| 3 | B3 | Завершить сетевой аудит и медленные/падающие загрузки | DONE — finite Range71× на matched route, partial/offline/batch1–3/storage/cipher/data acceptance; ограничения в итоговом отчёте |
+| 3a | S0 | Установить завершённую B3 в обычный Stable package | ACTIVE — новый прямой запрос20октября; build/backup/update-r/data acceptance |
+| 4 | B4 | Завершить добавление всего remote playlist в собственный synchronized playlist | TODO device — local GREEN; новый test playlist разрешён20октября, начать после S0 |
+| 5 | B5 | Проверить повторный сбой локального поиска, особенно BETA | TODO — новый корневой дефект пока не установлен |
+| 6 | B6 | Интеграция и проверенная Preview-пара v92, GitHub и документация | TODO — новая пара текущего кандидата не собрана/не опубликована |
+| 7 | F5 | Видимый disabled download action «Трек загружен» для готового файла | TODO — новый запрос20октября; после B6, до крупных функций |
+| 8 | F6 | Довести доступный импорт треков из существующего экспорта | TODO — новый запрос20октября; проверить уже существующий LibraryTransferHost, не дублировать механизм |
+| 9 | F1 | Клонирование YouTube Music playlist в новый свой local/synchronized | TODO — после F5/F6 |
+| 10 | F3 | Поиск дублирующихся треков | TODO — read-only перед более дорогим каталогом исполнителя |
+| 11 | F2 | Вкладка всех доступных песен исполнителя, включая фиты/коллаборации | TODO — после переноса/безопасного обзора дубликатов |
+| 12 | F4 | Качество офлайн-файлов и гибридное сохранение по битрейту | TODO — последним; увеличение bitrate не восстанавливает качество |
+
+Приоритет выбран исполнителем по просьбе владельца: немедленная S0, затем
+B4→B5→B6, затем F5→F6→F1→F3→F2→F4. Сначала сохранность и исправность текущих
+операций, затем небольшой понятный UX и обратимый перенос данных; широкие/дорогие
+каталоги и перекодирование — позже. ID старых функций не перенумеровывать.
+Баги/сеть B1–B6 имеют приоритет над F1–F6. Каждый пункт допускает внутренние
+шаги и проверки одной области, но закрывается самостоятельно. Внешний сбой YouTube
+не делает приложение «исправленным»: нужен корректный конечный результат или
+конечная понятная ошибка с сохранёнными данными и работающей повторной попыткой.
+
+## 2. Перед продолжением: найти настоящий кандидат
+
+- Основной checkout на момент этой записи: `main`, HEAD
+  `b7f0b8ff5763c3f9b038925129da457b621c68ef`. Это не ветка последних сетевых правок.
+- Незавершённый кандидат: managed worktree, ветка `codex/fix-scanner-library-l10n`,
+  HEAD `2662e90275ab906864cf4af544a622535e44afb2` **плюс существенные dirty/untracked
+  изменения** исходников, tests, ресурсов и workflow. SHA HEAD не описывает весь патч.
+- Найти путь командой `git worktree list --porcelain`, проверить status/diff и
+  даты логов. Не делать reset/clean, не заменять эту ветку старым main и не
+  переносить весь dirty-код вместе с обновлением документов.
+- В основном checkout есть прежний untracked `.apk.idsig`: не считать его мусором
+  и не добавлять в commit документации. Оба checkout получили общие правила/план;
+  это не означает совпадения их исходного кода.
+- Сначала сохранить текущий patch/приватные исходники, определить фактические
+  изменённые файлы и проверить, не появились ли новые изменения после записи.
+  Все факты в этом разделе — снимок, а не замена свежему осмотру.
+
+## 3. Решения и ограничения, которые нельзя потерять
+
+1. Сохраняем `0.11.1`, code `92`, `v92`, тег `0.11.1-v92`; не открываем v93,
+   не меняем подписи, не перемещаем тег ради очередной сборки.
+2. Владелец 2026-10-12 отозвал GitHub Stable. Удалена запись релиза, исторический
+   тег и rollback APK сохранены. Это не удаление Stable приложения или его данных.
+3. Дальнейшая поставка — один Preview prerelease с двумя Core APK одинаковых
+   исходников: прежний Stable package/cert для обычного использования и отдельный
+   Preview package/cert для тестов. Full сохраняется в исходниках. Точная матрица
+   и подписи в ENGINEERING; новая пара текущего dirty-кандидата ещё не опубликована.
+4. Для объективной проверки — свежий штатный backup Stable → Preview, перед этим
+   независимый backup Preview. Не импортировать старый snapshot в активно используемый
+   Stable. Не переносить Android private directories/caches/URI grants между apps.
+5. После временной паузы владелец2026-10-15 явно сообщил «Телефон вернул»;
+   снова разрешена приёмка B3. При новой паузе запрещены любые обращения к
+   устройству, включая чтение. Account writes и вмешательство в Stable не
+   разрешены этой приёмкой; permissions не переносятся на новые функции.
+6. Переносимый плейлист-источник и новая пользовательская цель могут иметь одинаковое
+   имя. По имени выбирать цель нельзя; использовать source/target IDs и ownership.
+7. «Синхронизация BETA» в сообщении владельца означает **поиск локальных треков
+   через MediaStore**, а не библиотеку аккаунта YouTube Music.
+
+## 4. Исторический снимок D0: доказательства и незавершённое
+
+Приватные логи старого запуска находятся в
+`$CODEX_HOME/tmp/outertune-v92-download-fix-20261012/`. В Git хранить только итоги.
+Логи ниже — ранее полученные свидетельства; в запросе документации тесты заново
+не запускались. Последующие изменения требуют новых source-bound проверок.
+
+| Область | Реально полученное свидетельство | Ограничение |
+| --- | --- | --- |
+| Network/cipher lifecycle и retries | `network-independent-review-green.log`: BUILD SUCCESSFUL, 32 s; целевая выборка 75 tests, 0 failures; отдельный network review без блокеров | До последних mutation/shared-target правок; не полный matrix и не измерение скорости телефона |
+| Playlist base | Ранее helper 14 и Room persistence 6 прошли; Innertube 95 total: 81 executed, 14 live SKIP, включая wire tests | Не доказывает новые race/transport fixes |
+| Mutation replay | `mutation-warm-red.log`: 4 socket tests, 3 FAIL; потеря ответа, 408 и 503 дали 2 POST вместо 1; 307 baseline уже давал 1 | Последующий патч записан, итоговый GREEN не получен |
+| Shared target | `playlist-sync-mutation-red.log`: 4 новые regression cases упали до исправления | Патч общего ownership записан, итоговый GREEN/review отсутствует |
+| Translations | Ранее 51 maintained locale, 580 canonical keys, 0 defects | Числа — снимок; после новых UI-строк аудит повторяется |
+| Phone download | Старый APK/source `2662e9...`: preflight прошёл, тело вернуло 403, новый web player не поддерживался | Следующие cipher/network исправления этим APK не проверялись |
+| Scanner | Ранее повторный проход показал уже индексированные записи; старые NULL-локальные записи предшествовали проверке | Нельзя объявить новый BETA дефект установленным или удалять старые записи |
+| Release | Stable withdrawal подтверждён; прежние CI APK относятся к старым исходникам | Новая подписанная пара dirty-кандидата, её hashes и приёмка отсутствуют |
+
+### Что уже изменено в кандидате, но ещё нельзя считать полностью готовым
+
+- Добавлены pinned player configs для наблюдавшихся `5203c085`/alias и `ec429320`,
+  matching STS, fail-closed n-transform и fallback для direct URL с n.
+  Upstream configs: ZemerTeam/zemer-cipher commits
+  `a293fb91f05a405644a03982e06a280c950200b3` и
+  `0e8cb726c5cba0c535ef26db4989045d1fbbc833`; происхождение сохранить.
+- Owned HTTP cancellation/response close, retirement failed/cancelled WebView,
+  защита от позднего callback; STS/PoToken memo в рамках одной resolution,
+  visitor binding; удалён только проблемный VR 1.65.10 fallback, другие сохранены.
+- Network observer учитывает смену default network без блокировки VPN extra
+  VALIDATED gate. DownloadUtil не дописывает range query после проверки URL;
+  Media3 Range/itag representation pinning сохраняются.
+- Ограниченная DownloadTransferMetrics отделяет первый байт/байты от закрытия
+  потока, не заявляет completion по close и не удерживает failed sources.
+- Bulk addition читает полный source, добавляет по 50 вхождений (выбор приложения,
+  не объявленный сервером лимит), проверяет STATUS_SUCCEEDED и setVideoId,
+  сохраняет ACK progress перед следующим запросом. Readback ограничен,
+  неоднозначный POST не должен повторяться.
+- Новый `PlaylistTargetOperations.kt` и изменения SyncUtils/PlaylistSync должны
+  разделить ownership normal sync/add/readback и сохранить local-only вхождения.
+  На снимке D0 итогового прогона не было; свежий B2 GREEN записан ниже.
+- На снимке D0 новый mutationClient в InnerTube отделён от reads: no replay/redirect,
+  one-shot body, пересоздание обоих clients при proxy change. Socket regression
+  тогда ещё не прошёл; свежий B1 GREEN и его пределы записаны в журнале ниже.
+
+## 5. Общий gate и формат записи пункта
+
+Для каждого пункта ниже: выбрать один → свежий осмотр указанных файлов → записать
+точный baseline и регрессию → исправить только корень → выполнить целевой GREEN →
+проверить границы/данные/отмену/performance → review → обновить Issue и этот план.
+Команды выполнять из фактического worktree, с JDK/SDK из CUSTOM_BUILD.
+Не начинать эти команды в DOCS_ONLY.
+
+Обязательный результат: нет известных P0/P1 дефектов области, все перечисленные
+критерии выполнены, ошибки/отмена завершаются, сохранение данных доказано.
+Фиксировать PASS/FAIL/SKIP отдельно. Для отката — только свои изменённые файлы/
+проверенный предыдущий APK; никогда потеря новых пользовательских данных.
+
+Шаблон обновления внутри этого файла:
+
+```text
+Дата; ID; статус; checkout/branch; source commit + dirty/patch hash
+Симптом и доказанный корень; изменённые файлы/решение
+Проверка: точная команда или phone test ID; PASS/FAIL/SKIP; безопасное свидетельство
+Производительность: условия, baseline/candidate, измерения и пределы вывода
+Сохранение данных/откат; Issue/PR/artifact; оставшийся blocker
+Следующий конкретный шаг; выполненные обязательные критерии [x] / оставшиеся [ ]
+```
+
+### B1. Запрет неявного повтора remote mutations
+
+**Цель:** уже полученная сервером запись не повторяется движком при lost response,
+408/503/redirect; reads сохраняют прежнюю рабочую авторизацию/proxy/lifecycle.
+**Границы:** `innertube/src/main/java/com/zionhuang/innertube/InnerTube.kt`,
+`YouTube.kt`, tests `MutationTransportTest.kt`, `PlaylistEditResponseTest.kt`.
+**Контракт:** callers получают однозначный ACK или ошибку/неопределённость;
+unknown outcome ведёт к readback B4, не к автоматическому повтору бизнес-записи.
+
+- [x] Сверить последний no-replay patch с socket fixture и реальным списком write
+  endpoints: playlist edit/create/delete, like/removeLike, subscribe/unsubscribe;
+  отдельно классифицировать другие side effects, не обещать весь HTTP exactly-once.
+- [x] Запустить `.\gradlew.bat :innertube:test --tests '*MutationTransportTest'`.
+  Все 4 cases PASS: локальный сервер увидел ровно 1 mutation, включая тёплое reused
+  соединение. Если fixtures не проверяют настоящий production client, исправить это.
+- [x] Проверить no replay также на уровне body/engine/redirects; auth headers,
+  proxy смена, закрытие обоих clients и отмена не регрессировали. Read endpoints
+  продолжают пользоваться предназначенным read client.
+- [x] Запустить `.\gradlew.bat :innertube:test`; отмечать live skips
+  честно; выполнить targeted security/correctness review запроса/redirect credentials.
+- [x] Записать GREEN на фактическом патче, reviewer результат и Issue #17.
+  При FAIL B1 остаётся текущим. Не увеличивать timeout вместо устранения replay.
+
+### B2. Общее владение целью при sync и добавлении
+
+**Цель:** старая normal sync не стирает свежий ACK add, retarget/convert не пишет
+в чужую цель, локальные вхождения и повторы сохраняются.
+**Файлы:** `app/src/main/java/com/dd3boh/outertune/utils/PlaylistTargetOperations.kt`,
+`SyncUtils.kt`, `PlaylistSync.kt`; `ui/dialog/ConfirmedPlaylistAddition.kt`,
+`AddToPlaylistDialog.kt`; `PlaylistSyncTest.kt`, `ConfirmedPlaylistAdditionTest.kt`,
+`PlaylistAdditionPersistenceTest.kt` в соответствующих test packages.
+**Контракт:** единый key по настоящему target ID; fetch→apply и add→ACK→readback
+принадлежат одному владельцу; освобождение при cancellation/error, без вечного lock.
+
+- [x] Проверить current registry и всех callers: normalization `VL`/browseId,
+  normal sync, UI add, readback; нет второго независимого mutex для той же цели.
+- [x] Запустить `.\gradlew.bat :app:testStableCoreDebugUnitTest --tests '*PlaylistSyncTest' --tests '*ConfirmedPlaylistAdditionTest' --tests '*PlaylistAdditionPersistenceTest'`.
+  В частности PASS: `pausedOldNormalFetchCannotEraseLaterAcknowledgedAddition`,
+  `normalFetchWaitsUntilAdditionAndReadbackReleaseTheTarget`,
+  `normalReplacementPreservesLocalDuplicateOccurrences`,
+  `normalReplacementRefusesRetargetedOrConvertedPlaylist`.
+- [x] Проверить transaction rollback, отсутствие false success до commit,
+  освобождение registry/refs после error/cancel, отсутствие lock-order deadlock,
+  возможность независимых целей работать без общей блокировки.
+- [x] Review свежего diff и повтор нужной выборки после исправления замечаний;
+  доказательства и Issue #17 обновить. Только затем B2 DONE.
+
+### B3. Медленные/падающие загрузки и аудит всей сети
+
+**Цель:** убрать доказанные лишние ожидания и ошибки stream preparation/transfer,
+получить измеренный выигрыш без потери auth/cache/cancel; полный download действительно
+завершается или возвращает ограниченную по времени понятную ошибку.
+**Границы:** `utils/YTPlayerUtils.kt`, `WebPlayerPreparation.kt`, `utils/cipher/*`,
+`utils/potoken/*`, `utils/NetworkConnectivityObserver.kt`, `playback/DownloadUtil.kt`,
+`DownloadTransferMetrics.kt`, download manager/cache, Innertube clients;
+lyrics/artwork/update clients инспектировать в составе карты сети, без массовой переписки.
+
+#### Карта фактических сетевых путей (локальный осмотр 2026-10-13)
+
+Версии кандидата: Ktor 3.5.0, OkHttp 5.3.2, Media3 1.8.0, NewPipeExtractor
+v0.26.3, coroutines 1.10.2. Таблица описывает исходники этого worktree;
+сетевые свойства телефона не измерялись. «Default» означает отсутствие явного
+проектного переопределения, а не подтверждённый runtime timeout на устройстве.
+
+| Клиент / операции и callers | Lifecycle / proxy / auth | Budget / retry / cancel | Cache / concurrency / результат осмотра |
+| --- | --- | --- | --- |
+| InnerTube reads: player/browse/search/next/queue/account; YouTube, SyncUtils, YTPlayerUtils | Два long-lived clients; proxy setter закрывает/пересоздаёт; общий ytClient, account/visitor context | 30s полный Call; engine read retries default, POST read redirect Ktor не следует; coroutine cancel до engine | Общего response cache нет; caller-owned pagination. Cookie/Authorization разрешены только HTTPS music.youtube.com:443 |
+| InnerTube 13 writes: like/subscription/playlist edit/create/delete | Отдельный mutationClient, те же auth/proxy; ACK parser для add | 30s Call; no replay/redirect, one-shot body; cancel без повторной записи | Socket single-send и failure outcome; B1 GREEN. Exactly-once сервису не обещается |
+| Playback tracking GET: YouTube.registerPlayback → InnerTube | History side effect; s.youtube.com нормализуется в music.youtube.com; origin проверен до отправки | 30s Call, read retry semantics; не B1 mutation guarantee | Не кешируется; новый loopback RED→GREEN исключает исходный чужой origin; каждый redirect hop очищает credentials |
+| Subtitle GET / sw.js_data: YouTube, account visitor initialization | Read client; arbitrary subtitle origin не получает account headers | 30s Call; read retry/cancel | Parser/caller cache, не executable config; authenticated API не перенесён на иной host |
+| NewPipe STS / decipher: YTPlayerUtils | Managed downloader; proxy при init; suspend IO bridge с owner scope | 30s Call и 30s extraction; owner cancel закрывает Call, response.use; native retry upstream, без business writes | Player-manager cache upstream. Два loopback RED→GREEN; ThreadLocal owner restored; CPU/monitor upstream не preempted жёстко |
+| PlayerJsFetcher: embed hash + base.js, SignatureCipherManager/STS fallback | Один OkHttp; snapshot proxy, без cookies/auth | 30s Call; owned awaitResponse/body close/cancel | Один hash/code кеш + Mutex, explicit refresh при failure; matching bundled STS. Возможная правдоподобная stale config после rotation остаётся гипотезой |
+| CipherWebView / SignatureCipherManager | Один owned backend под Mutex, destroy failed/cancelled; pinned bundled configs | load/transform 10s; один controlled reset/refetch; stale callback не завершает новый owner | Bundled configs/provenance сохранены; n-transform fail-closed. Runtime remote executable config не добавлена |
+| PoTokenWebView / Coordinator / Generator | Backend session по visitor, expiry, failed-session retirement; proxy snapshot; без user Cookie | Optional whole 30s; HTTP30s; owned pending requests и cleanup; один retry backend | Streaming token per session, player token per request; WebPlayerPreparation per resolution memo, visitor rechecked after await |
+| YTPlayerUtils URL validation / resolution | Один HTTP probe client, snapshot proxy; stream client headers без Cookie/Authorization | HTTP phase defaults; awaitResponse cancellable; resolution90s включает retries/preparation; 3 attempts с250/500ms backoff | Tiny Range probe не полный transfer. Plain URL без n bypass; memo null/positive; measured local fixture6→2 stages, no live Mbps |
+| Media3 DownloadUtil / MusicService CDN/cache | Managed factories/service; proxy snapshot; headers конкретного representation | Phase defaults; retries Media3 + fresh URL invalidation after rejection; owner Media3 cancel/close | HTTP Range/DataSpec/itag pinned; URL lifetime safety margin60s; parallel downloads1–3 owner setting. Transfer metrics weak-key,5s reporting, close не completion |
+| DownloadManagerOt URL overload | Синхронный legacy downloader; production URL caller не найден | Default HTTP; новый timeout/cancel не заявлен | Production migration вызывает byte-array overload; независимая legacy path вне текущего дефекта |
+| LRCLIB / BetterLyrics / SimpMusic / KuGou: LyricsHelper/providers | Lazy/singleton Ktor clients, engine auto-selection; own YouTube auth не передаётся, proxy не задан | Caller provider8s, preferred3s, whole12s; только transient preferred retry≤2, cancel probes callers | Lyrics DB + bounded manual LRU3; ≤числа enabled providers, bounded outcome count даже при Channel.UNLIMITED; отдельные HTTP modules не переписывались |
+| Coil remote artwork / local artwork | App ImageLoader, requests tied to caller; default network component, own account Cookie не задан | Library defaults и request disposal; runtime path отдельно не измерен | Memory30%, disk configured≤512MB, local path keyer; source review, без claims о сети телефона |
+| Update / import URL | В текущем source найдены update preference/UI markers, отдельный HTTP updater не найден; remote playlist import использует YouTube browse/continuations | Общие Innertube/caller budgets, guarded complete source | Не придуман новый updater/client; произвольный remote executable downloader не добавлен |
+
+Оставшиеся низкоприоритетные существующие вопросы lifetime/settings:
+StreamUrlCache/rejectedClients и representation monitors не имеют eviction cap;
+удалять monitors без модели ownership нельзя. Proxy preference применяется при
+App.onCreate, hot-change settings contract отдельно не реализован. Логи текущего
+YTPlayerUtils обезличены; broader lyrics diagnostics требуют отдельного review.
+Эти вопросы не объявлены причиной медленного скачивания и не скрывают device gate.
+
+- [x] Составить в этом разделе таблицу реальных clients/endpoints с timeout/retry/
+  proxy/auth/cancel/cache/concurrency и измерениями; начать с current regressions.
+  После pinned cipher ротации проверить свежий production parser и matching STS.
+- [x] Целевой GREEN: StreamUrlResolution, WebPlayerPreparation, bundled cipher,
+  CipherWebView lifecycle/script, OwnedHttpCallCancellation, PlayerCipherTimestamp,
+  StreamCipherFallback, NetworkConnectivityObserver, PoToken и cache representation
+  tests. Например `.\gradlew.bat :app:testStableCoreDebugUnitTest --tests '*StreamUrlResolutionTest' --tests '*WebPlayerPreparationTest' --tests '*Cipher*Test' --tests '*OwnedHttpCallCancellationTest' --tests '*PlayerCipherTimestampTest' --tests '*StreamCipherFallbackTest' --tests '*NetworkConnectivityObserverTest' --tests '*PoToken*Test' --tests '*PinnedStreamFormatTest' --tests '*CachedStreamRepresentationTest'`.
+  Проверить фактический список матчей, отсутствующий suite не выдавать за PASS.
+- [x] До performance fix определить сопоставимый baseline и критерий выигрыша:
+  resolution time, first byte, total bytes/time, число retries, failures и UI
+  отзывчивость при одинаковых quality/route/cache/parallelism. Несколько запусков,
+  холодный/тёплый режим, report median/tail; не обещать универсальный Mbps.
+- [x] После явного возобновления телефона: установлен точный Preview,
+  full download нескольких разных доступных tracks, cancellation/resume/restart,
+  ≥ полного файла, offline playback, CDN 403/rotation route и proxy/VPN;
+  сверить что Stable данные и очередь остались прежними. Не менять radios без нужды.
+- [x] Реальный403 на текущем release: rejected IOS URL invalidated, свежий
+  VISIONOS/itag251 и точный full download без rejected-URL loop. Native WebView
+  controlled rotation/fail-closed2PASS; неизвестные будущие players не гарантируются.
+- [x] Review findings/RED→GREEN и измерения записаны; финальная сверка source/
+  artifacts/данных PASS. Подробная B3 acceptance и границы — итог20октября.
+  Issue #16 остаётся OPEN до integration/delivery B6, не из-за незавершённой B3.
+
+### B4. Полное добавление в synchronized playlist без зависания/потерь
+
+**Цель:** выбранный source целиком читается и переносится в правильную owned target,
+ACK изменения переживают перезапуск; progress/cancel работают, ошибки видимы.
+**Границы:** B2 dialog/helper/sync, `OnlinePlaylistViewModel.kt`,
+`innertube/.../YouTube.kt`, EditPlaylistBody/Response и их tests.
+**Зависимости:** B1/B2 DONE; transport single-send и единое target ownership.
+
+- [x] Локально проверить source/target ID, одинаковые имена, полные occurrences,
+  current isEditable и newly-created empty Room target. Transfer guard отклоняет
+  incomplete/blank/repeated source membership до metadata insert; повторные videoId
+  с разными setVideoId сохраняются. Реальная server readiness ещё не доказана.
+- [x] Покрыть101mixed occurrences,51across-page occurrences, malformed ACK,
+  partial success, real socket lost response/400/409 без replay, cancel между
+  batches, normal sync race и forced Room transaction failure.
+- [x] Production ACK batch commit до следующего POST, strict ordered ACK identities,
+  bounded final/uncertain readback30s, сохранение local-only memberships и
+  подтверждённых порций. Без удалённого rollback и без слепого replay.
+- [x] Helper/Room/wire/continuation suites и полный3variant matrix GREEN.
+  VM не принимает incomplete/selfloop/consumed token; Mutex сериализует fetch.
+  Deterministic blocked-HTTP regression доказывает один запрос одной страницы.
+  UI production wiring/compile проверены; rendered interaction остаётся pending.
+- [x] Независимый correctness/security review локальной delta, CHANGELOG/notes,
+  PHONE_TEST_PLAN и source-bound evidence подготовлены. Aislop Kotlin unsupported,
+  без CLI score/новых зависимостей; native tests/lint/compiler/manual review.
+- [ ] При доступном телефоне и разрешённой account записи — fresh backup в Preview,
+  owned disposable target, новый synchronized playlist, полный source, реальные
+  повторы/dedupe semantics, перезапуск, progress/cancel и сохранение local members.
+  Source/Stable не редактировать, реальные плейлисты ради теста не чистить.
+- [ ] Device acceptance/Issue17по собственным критериям → B4 DONE.
+  B3 завершена20октября; новый запрос разрешил B4 device/account после S0.
+  Переход к B5/B6/F только после фактического закрытия предыдущих gates.
+
+### B5. Локальный BETA поиск
+
+**Цель:** воспроизвести текущий симптом и исправить доказанный корень; полный/частичный
+scan не теряет старую библиотеку, исчезнувшее разрешение не оставляет infinite UI.
+**Файлы:** `utils/scanners/LocalMediaScanner.kt`, `TagLibScanner.kt`,
+`MetadataScanner.kt`, scanner path/tree/ownership/reconciliation helpers,
+settings scanner permission state, соответствующие scanner tests.
+
+- [ ] После разрешения устройства проверить правильный package/source, filters,
+  roots, persisted grants, MediaStore visibility и counts. Различать новый файл
+  и уже индексированный, BETA=MediaStore vs TagLib. Не считать нулевой new count FAIL.
+- [ ] Новый RED только для установленного корня: permission/reselect, malformed root,
+  unavailable provider, partial traversal, MediaStore metadata filter либо UI state;
+  не вводить спекулятивный `is_music` фильтр/очистку базы без evidence.
+- [ ] Проверить partial/cancel/empty scan, atomic reconciliation, local IDs/album
+  relations/likes/order/queue, повтор после ошибки и ручной запуск после grant.
+  Не переносить granted SAF права Stable в Preview.
+- [ ] Целевые scanner/permission/database tests + реальные BETA и TagLib проверки
+  в Preview по PHONE_TEST_PLAN; Issue #5 и backup integrity отмечены.
+  Не закрывать B5, если новый пользовательский сценарий остался непроверенным.
+
+### B6. Источник, приёмка и две Preview APK
+
+**Цель:** вся завершённая серия B1–B5 из проверенного source; один Preview release
+с двумя правильно подписанными Core APK, честными notes и сохранённым v92.
+**Границы:** build/CI/signing verification, Issues #9/#12/#15, docs, source commit.
+Публикация только после B6 gate; текущий локальный этап её не разрешает.
+
+- [ ] Зафиксировать source commit из сохранённого diff; проверить отсутствие private
+  файлов и secrets. Обновить Issues, CHANGELOG, README EN/RU, локализацию и notes.
+- [ ] Запустить translation audit и `git diff --check`; нужный полный native matrix
+  по CUSTOM_BUILD: оба Core unit suites и release lint, relevant Full test/build,
+  independent final/security review. Не называть live SKIP passed.
+- [ ] Собрать оба подписанных minified universal Core из одного source; проверить
+  packages/codes/certs/alignment/hash и receipt. Нет третьего Full asset.
+- [ ] Приёмка относится к этим исходникам/APK, а не старому scanner CI; подтвердить
+  сохранение данных и обязательные phone/service случаи. При различии source
+  после проверки определить и выполнить нужную повторную проверку.
+- [ ] Если разрешение на Preview поставку актуально: обновить существующий prerelease,
+  не создавать новую ревизию/Stable promotion; release description source commit,
+  обе identities/hashes, что проверено/не проверено. Remote assets сверить по digest.
+- [ ] При FAIL не публиковать неготовый pair, оставить предыдущие проверенные private
+  APK/receipt для rollback без удаления пользовательских данных. Закрывать Issues
+  только по их собственным критериям, не автоматически все v92 задачи.
+
+## 6. Следующие функции: спецификация и безопасная последовательность
+
+До B1–B6 DONE к этим пунктам не переходить. Если реальный backend/схема не позволяют
+часть требования, сначала предъявить конкретное ограничение владельцу; не
+подменять функцию незаметным упрощением или обещанием полноты без данных.
+
+### F1. Клонировать YouTube Music playlist в новый собственный
+
+**Ожидается:** явное действие «создать копию», имя новой цели и выбор Local либо
+Synchronized. Получается новый owned playlist, исходник не изменяется. Сохраняются
+порядок и повторные вхождения; рекомендации не копируются. Local playlist может
+содержать remote песни: это не автоматическое скачивание аудио.
+**Области:** `ui/menu/YouTubePlaylistMenu.kt`, `OnlinePlaylistScreen.kt`/ViewModel,
+существующий add coordinator, playlist DB/entities, Innertube create/edit, locales.
+Новые классы/schema добавлять только после проверки имеющихся create/import механизмов.
+
+- [ ] Исследовать существующий create/copy path и полный parser; определить contract
+  source snapshot complete, новый target ID, ordered occurrences, unavailable rows.
+  Недоступные позиции показывать явно; не обещать полного клона после тихого пропуска.
+- [ ] RED для local: >page tracks, duplicate occurrences, same source/target name,
+  cancellation/transaction failure/incomplete source; source unchanged.
+- [ ] Local create+members одной атомарной операцией; UI success только после commit.
+  Обход pagination по порциям, network/DB вне main, без N+1 metadata requests.
+- [ ] Synced: owned target creation с явными выбранными параметрами (без молчаливой
+  публичности), затем B1/B2/B4 batch/ACK/readback path. Не повторять неоднозначный
+  create: обнаружить уже созданную цель или показать uncertainty до новой операции.
+  При частичной серверной записи сохранить цель/progress, не удалять её автоматически.
+- [ ] Проверить оба режима, UI progress/cancel, offline local reopening,
+  аккаунт/proxy/error, large playlist memory/latency, order/duplicates и перезапуск.
+  Translations всех locales, Issue, tests, phone acceptance и docs → F1 DONE.
+
+### F2. Все доступные треки исполнителя, включая совместные
+
+**Ожидается:** отдельная вкладка на странице исполнителя с доступными песнями,
+альбомными/single tracks, гостевыми участиями и collaborations. Цель — охват всех
+доступных сервисом песен с доказанной атрибуцией исполнителю, не только top songs.
+**Области:** `ui/screens/artist/ArtistScreen.kt`, `ArtistSongsScreen.kt`,
+`ArtistItemsScreen.kt`, Artist/ArtistItems ViewModels, `innertube/pages/Artist*.kt`,
+YouTube browse/search/parser, artist-song relations если действительно нужны.
+
+- [ ] До UI проверить capabilities endpoints/continuations/catalog, авторитетные
+  artist IDs/credits и ограничения account/region. Одно совпадение имени не
+  доказывает участие. Если backend скрывает credits/catalog, показать предел полноты,
+  а не надпись «все» для обрезанных top songs; решение согласовать при реальном конфликте.
+- [ ] RED fixtures для albums/singles/collaborations/feat с artist ID, alias,
+  namesake nonmember, pagination loop/error, одинаковой песни из нескольких release,
+  разных live/remix/clean versions. Дедупликация display по доказанной идентичности,
+  версии не склеивать по одному title.
+- [ ] Загрузка вкладки по запросу, bounded background pagination, общий keyed cache
+  и cancellation при смене artist; incremental list со stable IDs, видимым progress,
+  partial result/error/retry. Срок и account/region invalidation кеша явные.
+- [ ] Проверить completeness available pages, features inclusion, no false members,
+  scroll/render/rotation/exit, доступность и locales, memory/request count, phone UI.
+  Issue и доказанный охват записаны; неполный endpoint не выдаётся за полный каталог.
+
+### F3. Поиск дублирующихся треков
+
+**Ожидается:** сначала безопасный просмотр групп кандидатов и причины совпадения.
+Никакого автоматического удаления файла/песни/playlist occurrence или merge данных.
+**Области:** library queries/entities/DAO, local file/SAF identity, будущий UI в
+library. Сначала найти имеющийся duplicate helper и его смысл; новый generic framework
+или миграция не нужны, пока нет конкретного требования хранения.
+
+- [ ] Разделить точные identity matches (remote videoId, canonical local identity;
+  отдельные playlist occurrences допустимы) и похожие recordings (title/artist/
+  duration/album/version). Local-vs-remote match — кандидат, не доказанная копия.
+- [ ] RED: одинаковые titles разных artists, featured artists, live/remix/acoustic/
+  clean/slowed versions, duration tolerance boundary, inaccessible SAF, одинаковое
+  содержимое разных файлов, intentionally repeated playlist rows.
+- [ ] Индексированное группирование O(n) / O(n log n) вместо всех пар O(n²).
+  Optional content hashing потоково и только для выбранных candidates; bounded IO,
+  кеш по file identity+size+modification, cancellation между порциями, audio вне RAM.
+  Если provider не даёт надёжный modification ID, не доверять старому hash без проверки.
+- [ ] UI объясняет причину/confidence и различает track identity/version/occurrence;
+  action delete/merge не входит в эту задачу и требует отдельного safety design.
+- [ ] Проверить read-only invariance библиотеки/файлов, false positives, большой
+  fixture, измерения latency/memory и cancel; locales/Issue/phone UI → F3 DONE.
+
+### F4. Максимальное качество скачиваемых файлов и гибридное сохранение
+
+**Запрос владельца2026-10-15:** только для скачиваемых треков: достаточно высокий
+исходный битрейт (ориентир≥256кбит/с, точный порог определить позже) сохранять;
+для более низкого рассмотреть конвертацию в файл с большим итоговым битрейтом.
+Онлайн-воспроизведение оставлять в исходном формате ради производительности.
+**Приоритет:** сейчас НЕ реализовывать и не подключать encoder/dependencies;
+вначале закрыть B1–B6, особенно сеть/загрузки/отзывчивость/ошибки. Затем F backlog.
+
+**Техническая граница:** большее число кбит/с после lossy→lossy не восстанавливает
+утраченные детали и не даёт гарантии улучшения/отсутствия дополнительных потерь.
+Битрейты разных кодеков не равны качеству. Оригинал сохранять; не выдавать
+увеличение размера или metadata за доказанное улучшение. Порог256 пока пожелание,
+не обещание доступности такого исходника каждому треку/аккаунту.
+
+- [ ] При старте F4 исследовать реально доступные source formats/битрейты/codec,
+  ограничения аккаунта и существующий encoder runtime в Core/Full. Сначала выбирать
+  лучший пригодный исходник, затем определять необходимость отдельного экспорта.
+- [ ] Уточнить формат результата/порог по codec и критерий пользы. Для высокого
+  source сохранить payload без повторного lossy encode; для низкого хранить
+  оригинал и предусмотреть отдельный экспорт только с честным описанием результата.
+- [ ] До реализации определить bounded CPU/память/батарею, очередь/отмену,
+  атомарную запись/проверку полного файла и metadata/playlist consistency.
+  Не менять старые файлы/кеш автоматически и не ставить ложный ready до проверки.
+- [ ] RED→GREEN: граничные bitrate/unknown codec/ошибки encoder/cancel/storage,
+  длительность/channel/sample-rate consistency и сохранность оригинала;
+  онлайн path/latency/representation/cache не изменились.
+- [ ] Контрольное прослушивание/сопоставление с source и объективные параметры;
+  не принимать эффект одного увеличенного bitrate за качество. Device acceptance,
+  лицензии/buildability двух Core packages и честные notes обязательны.
+
+### F5. Понятное недоступное действие для уже загруженного трека
+
+**Запрос20октября:** в параметрах/опциях скачанного трека значок загрузки остаётся
+видимым, действие не нажимается, подпись строго «Трек загружен» (с локализацией).
+Не скрывать action и не превращать его в повторную загрузку. Приоритет после B6.
+
+- [ ] Найти все относящиеся song menus/параметры и общий ready state/helper;
+  переиспользовать проверку фактического файла, а не один исторический DB flag.
+- [ ] RED→GREEN states: ready→disabled label/icon; missing/unreadable/stale-index→
+  enabled «Загрузить»; queued/active→существующая cancel/progress semantics.
+- [ ] Не менять bulk/удаление/offline identity автоматически; семантика
+  accessibility disabled, dark/light contrast, locales и реальная phone UI проверка.
+
+### F6. Импорт треков — обратный путь существующего экспорта
+
+**Запрос20октября:** экспорт уже сделан; обеспечить понятный работающий импорт.
+Исходники уже содержат LibraryTransferHost/import preview и menu в LibrarySongsScreen;
+не создавать второй importer по одному предположению, что первый отсутствует.
+Рабочее толкование исполнителя: обратный импорт формата существующего экспорта;
+это не обещание, что metadata archive содержит сами audio files.
+
+- [ ] Проверить доступность import entry на установленной Stable/Preview, export
+  formats и реальный round-trip. Различить отсутствующий UI, отказ parser и
+  неподдерживаемый audio import; при существенной неоднозначности уточнить до кода.
+- [ ] Переиспользовать текущий parser/preview/atomic commit; добавить недостающий
+  путь или исправить доказанную ошибку. До подтверждения показать new/existing/
+  duplicate/unresolved/invalid counts; неизвестные local paths не считать готовым аудио.
+- [ ] RED→GREEN: свой export→import, повторный import без потери/дубликатов,
+  порядок/повторы/likes/local-vs-remote, malformed/oversized/cancel/provider error.
+  Не заменять библиотеку backup restore и не редактировать remote playlists без
+  отдельного бизнес-действия; original files/данные сохранять.
+- [ ] Native round-trip на отдельном fixture, fresh backup/integrity, locales/
+  accessibility/видимый результат. Только затем F6 DONE.
+
+## 7. Журнал и передача между чатами
+
+### 2026-10-13 — D0: единые правила и план
+
+Документы разделены на две обязательные основы (ENGINEERING, WORK_PLAN), короткий
+автозагружаемый AGENTS и специализированные процедуры. Старые отчёты/планы помечены
+архивом; авторство, лицензии и полезные свидетельства сохранены. Основной checkout
+и активный worktree имеют одинаковые основы, но исходники остаются разными.
+Последний no-replay/shared-target патч отмечен незавершённым; телефон и код на паузе.
+Для этого запроса выполнены только проверки документации и сохранности изменений;
+никаких новых обещаний GREEN, новой пары APK или принятого phone исправления.
+
+Проверки D0: в каждой копии 27 project Markdown files, 0 отсутствующих локальных
+ссылок; `git diff --check -- '*.md'` — PASS. Семь основных файлов совпадают
+побайтно между checkout. Прежние non-Markdown working changes сохранены по SHA-256:
+1 в основном checkout и 86 в рабочем кандидате; HEAD не изменён. Независимый
+docs-only review после исправления Windows-команд и historical-release guard — PASS.
+Новые документы и изменения пока локальные: commit/push/CI/publication не выполнялись.
+Приватный rollback исходных Markdown сохранён вне репозитория.
+
+Перед окончанием будущего чата обновить текущий пункт, последние выполненные
+команды/артефакты, точный blocker и следующий шаг. В новом чате после обязательного
+чтения не перезапускать закрытые проверки без причины, не брать устаревший архив
+как очередь. Следующий технический шаг при разрешении кода — B1 socket GREEN на
+реальном mutationClient, затем review и запись результата; не запускать всё сразу.
+
+### 2026-10-13 — возобновление B1 (LOCAL_TECHNICAL)
+
+Прямой запрос владельца выполнять NETWORK v92 передаёт локальную техническую
+работу B1 → B2 → B3. F1–F3, телефон и публикация вне текущего этапа.
+Подтверждён кандидат codex/fix-scanner-library-l10n, HEAD 2662e90275ab906864cf4af544a622535e44afb2
+с dirty/untracked файлами. Приватный rollback сохранён и сверен: 110 файлов,
+baseline manifest SHA-256 52def0dcc3b0c66263b57ed3c8eb9c5c8fedf832ca1dcba91e2c0f0e4882f436,
+каталог вне Git: outertune-network-20261013-resume. B1: сначала production socket
+regressions, затем Innertube suite и targeted review. Исторический RED сохранён.
+Решение: используем существующий WORK_PLAN как ledger, без нового плана/массового
+commit чужих dirty изменений; source-bound результаты фиксируем fingerprint.
+
+### 2026-10-13 — B1 DONE, B2 ACTIVE
+
+Кандидат/HEAD прежние; non-Markdown dirty manifest SHA-256:
+5400375d7a9f517cb7100ff70d892d39cee69cc650acd87623296ea72d3b952d.
+MutationTransportTest: 4 PASS, 0 FAIL,0 SKIP; warm lost-response/408/503/307
+дают ровно один POST. Добавлено утверждение failure для каждого unacknowledged outcome.
+Команды: .\gradlew.bat :innertube:test --tests '*MutationTransportTest';
+затем :innertube:test (после усиления assertion тоже): 99 total,85 PASS,0 FAIL,14 live SKIP.
+Свидетельства вне Git: outertune-network-20261013-resume/b1-socket.log, b1-final.log, b1-xml.
+Независимый targeted security/correctness review: B1 blocker не найден; unfollowed
+307 вызывает RedirectResponseException по установленному Ktor 3.5.0.
+13 write entry points используют mutationClient; общий auth сохранён, proxy setter
+закрывает/пересоздаёт оба клиента. Playback registration — telemetry side effect
+на read client, вне B1 guarantee; это не глобальная exactly-once семантика.
+Issue #17 обновлена, остаётся OPEN/device pending. Производительность здесь
+не заявляется. Следующий шаг B2: helper/Room/sync regression suite и review.
+
+### 2026-10-13 — B2 DONE, B3 ACTIVE
+
+Кандидат/HEAD прежние, dirty manifest cb97c2c03232fda13dc348666d6c8df72a9d9d468ce6494154f868a8775a1010.
+Команда: .\gradlew.bat :app:testStableCoreDebugUnitTest --tests '*PlaylistSyncTest' --tests '*ConfirmedPlaylistAdditionTest' --tests '*PlaylistAdditionPersistenceTest' --max-workers=2.
+Первый GREEN 34/34; после усиления final readback/waiter cancel/error-release —
+36 PASS,0 FAIL,0 SKIP (14 sync+16 helper+6 persistence). Evidence вне Git:
+outertune-network-20261013-resume/b2-targeted.log, b2-final.log, b2-xml.
+Независимый review production callers/registry/Room: blocker не найден.
+Только tests усилены в этом шаге; existing production patch подтверждён.
+Issue #17 обновлена и OPEN; B4 и phone acceptance не объявляются закрытыми.
+Следующий шаг B3: fresh network selection, карта actual клиентов, локальные
+измерения; исследовать read/tracking credential redirect риск, найденный review.
+
+### 2026-10-13 — B3: подтверждённые RED и границы измерений
+
+CredentialTransportTest:3 RED →3 GREEN на loopback; synthetic Cookie попадал
+на чужой origin, tracking начинал внешний запрос. Network interceptor обоих
+Innertube clients очищает Cookie/Authorization вне HTTPS music.youtube.com:443;
+tracking валидируется до отправки. Read redirects сохранены.
+NewPipeCancellationTest:2 RED →2 GREEN — cancel/timeout не могли остановить
+body read до release локального сервера. Теперь extractor suspend/IO, owned Call
+отменяется child watcher; response.use,30s request/stage budget. PlayerJsFetcher
+получил30s call budget. Подготовка resolution получает90s общий budget, timeout
+возвращает failure; отмена владельца пробрасывается. Это cooperative cancellation,
+не гарантия принудительной остановки CPU/monitor в стороннем extractor.
+Performance критерий до прогона:7 чередующихся пар,3 attempts,2 optional stage
+по25ms, тот же суммарный750ms backoff. Baseline повторяет missing-preparation
+на каждой попытке; candidate использует current memo. Запросы6→2, median
+fixture ≤95% baseline; warm repeated memo accesses измеряются отдельно.
+Никакого вывода о реальном CDN throughput/скорости телефона из fixture.
+
+### 2026-10-13 — B3: full Core JVM GREEN
+
+Source HEAD2662e90275ab906864cf4af544a622535e44afb2 + non-MD dirty manifest
+d6a5530f199d504e8831ee7ef7477d216e04363fec1c02247ea9e6fc649ea317.
+Команда: .\gradlew.bat :innertube:test :app:testStableCoreDebugUnitTest :app:testPreviewCoreDebugUnitTest --max-workers=2.
+BUILD SUCCESSFUL 1m50s. Innertube104 total:90 PASS,0 FAIL,14 live SKIP;
+Stable Core74 suites/438 PASS,0 FAIL,0 SKIP; Preview Core74 suites/438 PASS,0 FAIL,0 SKIP.
+Evidence: outertune-network-20261013-resume/core-matrix.log и final-*-xml вне Git.
+Targeted network/queue/cache selection также GREEN (b3-targeted.log); final matrix
+включает её. WebPlayerPreparation13 PASS, включая budget RED→GREEN; terminal
+собственный timeout = failure, caller cancellation отдельно escapes.
+Первый7-pair fixture: median952.15→829.26ms, tail964.71→841.01ms, warm median0.013ms.
+Повтор внутри full Stable suite: median908.48→802.58ms, tail911.82→806.08ms, warm0.008ms.
+Это optional-source calls6→2 в synthetic fixture с25ms/stage и750ms backoff,
+а не доказанное уменьшение реальных HTTP requests/Mbps. Порог5% median выполнен.
+Независимый final B3 correctness/security integration review: blockers нет;
+cooperative timeout не preemption CPU/Java monitors. Translation audit51 locales/580keys/0defects.
+Release lint Core и Full/source-buildability проверки ещё выполняются; device PAUSED.
+
+### 2026-10-13 — B3 WAITING_DEVICE: финал локальной работы
+
+Source/HEAD/manifest прежние (d6a5530f199d504e8831ee7ef7477d216e04363fec1c02247ea9e6fc649ea317).
+Release checks: .\gradlew.bat :app:lintStableCoreRelease :app:lintPreviewCoreRelease --max-workers=2:
+PASS,3m28s,0errors; Stable340warnings+3hints,Preview338warnings+3hints.
+Warning UseKtx в YTPlayerUtils относится к существующему Uri.parse пути; отдельной
+механической переработки API ради стилистики нет. Полные lint reports сохранены build/reports.
+.\gradlew.bat :app:testStableFullDebugUnitTest :app:assembleStableFullRelease --max-workers=2:
+PASS,3m31s; Full438 PASS,0FAIL,0SKIP; R8 minified universal/ABI outputs присутствуют
+в app/build/outputs/apk/stableFull/release. Это source-buildability проверка,
+не принятый phone APK/третье публичное asset; signer/alignment не выдаются за проверенные.
+Совокупность final matrix:1404 PASS,0FAIL,14 live SKIP (90Innertube+3×438app).
+Compiler/Gradle deprecations и upstream Compose mapping warning сохранены в логе;
+это не нулевой warning count. Aislop CLI: SKIP, Kotlin не поддерживается, без score;
+ручной quality/correctness/security review и native checks выполнены.
+Evidence вне Git: outertune-network-20261013-resume/core-lint.log, full-source-build.log,
+final-stable-full-xml, original patched-files rollback и manifests. Прежние86dirty
+non-MD originals:79 неизменны,7 изменены в рамках запроса; исходники отсутствующих
+в dirty snapshot clean NewPipe сохранены из неизменённого HEAD и сверены Git blob783e4bb46d487b8f4259bf8a5c5566b06c2f6ca5.
+Два новых loopback suites добавлены; никакого reset/clean/удаления/переноса dirty source в main.
+HEAD и tag unchanged:2662e90275ab906864cf4af544a622535e44afb2 и f067bd08434b1c76d1725857e1436fe4a0d6a93c; version0.11.1/code92.
+README EN/RU, CHANGELOG, release draft и текущие правила/план синхронизированы
+между основной папкой и кандидатом только как документация. Issues#16/#17 обновлены
+и OPEN. Commit/push/CI/new Core pair/publication не выполнялись.
+
+Не проверено: реальный Android WebView/lifecycle, действующий player/CDN и аккаунт,
+полный download/firstbyte/throughput/battery, cancel/resume/restart/offline, proxy/VPN,
+сохранение live Stable данных на точном APK. Телефон не опрашивался, ADB не запускался.
+После явного сообщения владельца о доступности: зафиксировать точные source/receipt,
+подготовить подписанный Preview Core с прежней Preview identity, сохранить независимый
+Preview backup и свежий обычный Stable export, проверить restore только в Preview;
+выполнить P0-11/P0-12,P1-04..09,P2-05/06 и rotation/403 по PHONE_TEST_PLAN.
+Критерии B3 не удалены: нет DONE до реальных phone tests. ACTIVE пунктов нет,
+B4/B5/B6 и F1–F3 не начинались. Следующий шаг именно device acceptance B3.
+
+Финальная документационная проверка:8 текущих entry/status Markdown,0 missing links; git diff --check PASS. Все8 файлов совпадают между checkout; финальный non-MD source manifest не изменился после matrix.
+
+### 2026-10-14 — B3 device acceptance возобновлена
+
+Прямой запрос владельца снимает phone pause; доступен один Android13 device,
+Stable/Preview0.11.1/code92 установлены, updates12 октября (старый source).
+Non-MD source manifest d6a5530f... вновь сверен: без изменений. Installed APK
+сохранены приватно для rollback; базы/архивы/диагностика только вне Git.
+План: exact signed Preview build/verify → независимый Preview backup и fresh
+Stable export → restore только Preview → реальные download/offline/cancel/restart.
+Stable library и общие external media не очищать; publication/новые функции не начинаются.
+
+Exact Preview Core universal собран и установлен через update без очистки данных;
+APK SHA256 e8c92b007071e96c5ff4db7536098ac1342ca90a8e760c6e5ba4943ae529192f,
+sole signer 25f64fa07f67e341a5847286f7111d59f92d189255d0cf37b1283375f340bf63,
+apksigner/16KiB zipalign/package/version PASS. Stable APK не обновлялся.
+Оба native backup экспортированы и проверены ZIP CRC/SQLite quick_check/FK;
+fresh Stable backup восстановлен только в Preview. Сверка учитывает song.db-wal:
+2954 songs,3 playlists,1210 playlist occurrences,18 queues/3111 queue items;
+все таблицы совпадают по row hash кроме song.dateDownload (511 отметок сброшены,
+так как аудио не входит в backup). Иные поля song не изменились.
+Приватные архивы, rollback APK, receipt и логи:
+C:\Users\bage\.codex\tmp\outertune-phone-20261014 (вне Git).
+
+Первая реальная одиночная download attempt не завершилась до ручной отмены;
+cancel вернул действие «Загрузить», completed не заявлен. В release log отдельно
+наблюдаются HTTP403 и cipher_config unknown_player/unknown_cached_player;
+причинная связь с body403 ещё не доказана. Для определения фактического device
+player hash добавлена безопасная диагностика public8hex hash к warning.
+Это новая source delta: прежний full matrix относится к d6a5530f..., а не к
+следующей diagnostic APK. Следующий шаг: проверить точный device hash и pinned
+upstream config, regression RED→GREEN, новый Preview/реальный full transfer.
+
+После восстановления рабочей сети владельцем device warning подтвердил player
+21090930. Добавлена только его запись RG(5,5449,INPUT)/xa/STS20738 из
+[pinned upstream936415767057b5ad74ad1591a2c4fea2c55d9321](https://github.com/ZemerTeam/zemer-cipher/blob/936415767057b5ad74ad1591a2c4fea2c55d9321/library/src/main/assets/player_configs.json)
+(GPL-3.0; прежние entries сохранены). Bundled asset+production parser regression:
+RED expected exact config but null → GREEN.16 targeted Preview tests,
+439 full Stable Core tests и16 targeted Stable Full tests PASS,0failures/errors.
+Независимый targeted review: blockers нет; mapping не доказывает работу CDN.
+Config Preview APK4d38a27d08b5eadd9a107824c9acf7005620bb4c08a287ae633f13aa3b815816
+verify/update PASS; source manifest eaeccf414611b4b7f7fb8a42326516cf3e5ba13af01a1025a2dada08c705243c.
+Unknown-player warning пока не повторился, но полный download не завершён.
+Для реального определения body/queue состояния сохранены в release только
+обезличенные transfer counters и download-state flags. Следующая APK source
+будет отличаться этой диагностикой; B3 ACTIVE, никаких phone PASS по целому файлу.
+
+### 2026-10-14 — частичные phone результаты, новая пауза и локальный финал
+
+Владелец вновь запретил работу с телефоном; после запроса ADB не выполнялся.
+Последний установленный Preview Core APK:
+1c2a1ba96b8883b2af2d29d17619a2d727d38ec14e8ece5f422f389248a81a32;
+source manifest c133ad3e5a80704951c0633e2be9fcce874cfe0f8f799ceb65cc5bc76c1389a8.
+Подпись/package/version/alignment/update PASS до паузы; Stable APK не обновлялся.
+
+Два отдельных файла достигли DownloadManager COMPLETED:
+bytes=contentLength=3433755 и4605080. HTTP body measurements:
+13416ms/255944bytes/s и801ms/5749163bytes/s; request→first byte856ms и609ms.
+Это не парный baseline и не универсальный прирост скорости. Недоступные library
+items получили конечный UNPLAYABLE/REQUEST_ERROR с0bytes. Offline cold start и
+middle seek первого файла шли без default network; после seek к концу позиция
+вернулась к началу, совместимо с repeat. Отдельный EOS не зафиксирован.
+
+Отмена повторного download файла2: STOPPED/stopReason1,committed114688bytes;
+при последующем ручном resume после restart использовано122880/4605080bytes.
+Последний snapshot DOWNLOADING, итог COMPLETED до паузы не снят. Flags airplane,
+Wi-Fi и mobile data были восстановлены к исходным до новой паузы.
+
+Fresh локальная проверка точного source: Stable Core439 PASS, Preview Core439 PASS,
+Full download/cipher selection61 PASS — всего939,0failures/errors/skips.
+Оба Core release lint PASS,0errors; прежние340/338warnings+3hints. Финальная
+сверка всех89non-MD source files и APK hash PASS. Два targeted independent review:
+blockers нет. Aislop Kotlin не поддерживает; использованы native compiler/tests/lint
+и ручной review, без выдуманного CLI score.
+
+[Подробный ledger](V92_NETWORK_PHONE_2026-10-14.md) разделяет подтверждённые
+transfer/partial/offline snapshots и отсутствующее доказательство. Issue #16
+обновлена и OPEN/needs-device-check. B3 WAITING_DEVICE; B4–B6/F1–F3, commit/push,
+новая версия/tag и публикация не начинались.
+Первый шаг после явной доступности: снять итог текущего resume, подтвердить полный
+файл2 офлайн/EOS и сохранность первого; затем P0-12/P1-04..09/P2-05/06,
+сопоставимые cold/warm/route cases и fresh Stable data/queue comparison.
+
+### 2026-10-15 — продолжение в том же чате, источник повторно сверен
+
+Запрос «Продолжай тут» сохраняет ранее установленную паузу телефона. ADB и другие
+device действия не выполнялись. Сверены worktrees/branch/HEAD и весь набор dirty
+non-MD sources: те же89files, нет добавленных/пропавших, все hashes совпали с
+c133ad3e5a80704951c0633e2be9fcce874cfe0f8f799ceb65cc5bc76c1389a8.
+Локальный APK совпал с receipt1c2a1ba96b8883b2af2d29d17619a2d727d38ec14e8ece5f422f389248a81a32.
+Исторический tag по-прежнему f067bd08434b1c76d1725857e1436fe4a0d6a93c;
+пять входных/status документов совпали между checkout.115dirty/untracked entries
+сохранены.939tests и lint14октября заново не запускались: source не изменился.
+
+Доступная локальная часть B3 завершена; новый независимо доказанный дефект не найден.
+B3 остаётся WAITING_DEVICE. Запрошено уточнение доступности телефона; до явного
+ответа продолжение device acceptance запрещено. Следующий шаг после разрешения —
+точный установленный Preview/итог resume/полный offline файл2/EOS, как в handoff.
+
+### 2026-10-15 — B3 ACTIVE: телефон снова явно разрешён, обнаружен mixed queue UI blocker
+
+Владелец: «Телефон доступен, продолжай приёмку B3». Точный установленный Preview
+APK hash совпал с1c2a1ba…a81a32; повторная установка не требовалась. Два свежих
+штатных backup с WAL прошли quick_check/FK. Файл2 после прошлого resume имеет
+completed marker; cold offline start/seek middle/seek near end и EOS подтверждены:
+PlaybackState3 →1 на position281530ms, buffered281521ms, error=null, default network
+none. Повтор очереди и radios возвращены. Слышимость человеком не заявляется.
+
+После лишних BACK был случайно открыт предыдущий Stable task. Новые загрузки,
+очистка или restore Stable не выполнялись. Сверка свежих pre/final экспортов:
+все table hashes, включая song/playlist/queue, идентичны. Временные изменения
+sort/view возвращены к исходным effective defaults (GRID/descending=true);
+три ранее отсутствовавших preference keys теперь явно содержат эти defaults.
+В приватный UI helper добавлены foreground package guard и обязательный fresh dump.
+Результаты offline/EOS проверены по package во всех XML: именно Preview.
+
+Создан только локальный Preview fixture B3-Control-20261015 через штатный M3U8
+импорт:11tracks,2existing+9new,0invalid/local unresolved/duplicates, никаких
+account writes. Третий контрольный файл пережил rejected IOS HTTP403 → свежий
+WEB_REMIX stream, полный body3795507bytes/113931ms; final Download state подлежит
+сверке. Исходные A/B не удалялись. Mixed playlist с active+missing показывает
+только Отмена, но не Загрузить — подтверждено actual Preview menu и source path
+getDownloadState → DownloadGridMenu/LocalPlaylistHeader. Это блокирует P0-12/P1-04.
+
+Минимальный B3 fix: в общих bulk menus и header разрешить «Загрузить» для missing
+элементов параллельно отдельной отмене текущих; ready/active skip по прежнему
+production preflight. Не менять одиночный download, retry/cache/network/signing.
+Проверка: actual device RED menu → GREEN оба действия; targeted download/state
+suite, Core JVM/lint/release build; точная новая APK/signature/source receipt и
+продолжение P0-12/P1-04..09/P2-05/06. B3 остаётся ACTIVE, следующие этапы закрыты.
+
+### 2026-10-15 — checkpoint перед лимитом: menu GREEN, counters/Flow fix, B3 не закрыта
+
+По запросу владельца собран [полный план продолжения](V92_B3_CONTINUE_2026-10-15.md)
+для этого же чата. Menu APK a1a52c80107b37ab7cf4524edc16f0081e8a4a632f240a3aa2cdf7f754b6b2d1
+установлена и прошла actual Download+Cancel/header screenshot; preflight3completed+
+1queued+7new, без повторов ready/active. Её source96 manifest a4273518…b5bee7;
+Core439+439 и Full439=1317PASS, оба Core lint0errors; подпись/alignment/update PASS.
+Queue1 network loss/background/force-stop/cancel дала0active markers и сохранённые
+3initial completed; полный batch до конечных outcomes ещё не принят.
+
+Найден счётчик, включавший sentinel0/1, и review blocker отсутствия Song/Map
+наблюдения в RawQuery artist/album lists. Исправлены три DAO, без schema change;
+10real Room tests включают continuous0→1→0 и queued filter visibility.
+Расширение4из10RED →10GREEN, related selected Gradle run SUCCESS.
+Текущий source100 manifest5992d5e5…f7099; свежая3variant JVM матрица
+StableCore449+PreviewCore449+StableFull449=1347PASS, по75suites,0fail/error/skip.
+Lint/minified release pipeline ещё выполняется (session18596). Новая ready APK
+ещё не проверена/не установлена. Промежуточный99-file count build не финален.
+
+P1-07 synthetic presence fixture только создан/просканирован, missing/recovery не
+выполнены. Перед checkpoint Main-folder штатно Reset→ОК, Preview перезапущен;
+собственный файл не перемещён/не удалён. Нужен fresh native backup для cleanup
+marker proof; синтетический1s файл не считать YouTube offline success. Настройки
+VPN не менялись. B3 ACTIVE; все незакрытые gates и Stable incident/defaults
+прозрачно перечислены в checkpoint, следующая задача не открыта.
+
+### 2026-10-15 — после checkpoint: ready build/lint/update и backup preservation GREEN
+
+Продолжение B3 по прямому «Продолжай». Branch/HEAD/worktrees и100source hashes
+совпали с ready manifest5992d5e51036d179e97fba5da379bd36f1eb1dd009e6b7cdf3807cd6ee6f7099.
+Запущенная до лимита release pipeline завершилась BUILD SUCCESSFUL5m14s;
+оба Core lint0Error/Fatal, прежние340/338Warnings.1347JVM PASS остаются привязаны
+к этому же source. Новый Preview universal APK SHA256
+ aa4cd8230aa394a3ec7f5cb30b899bf9071ba4f8e8bd7bba2533e395e2590de4:
+sole expected signer/version0.11.1/code92/package/16KiB alignment PASS; update-r
+без очистки данных SUCCESS, извлечённый installed APK hash точно совпал.
+
+До update штатный fresh Preview backup CRC/quick_check/FK PASS,2965songs/4playlists,
+1221occurrences/18queues/3101queueitems.3initial completed dates сохранены,
+active markers0; synthetic control3 date/path очищены после сброса папки.
+Случайный SAF destination Main учтён: backup экспортирован в собственной Main,
+приватная копия получена; никаких широких scans/перемещений чужих файлов.
+Следующий device gate: mixed queue1 на ready APK; до запуска header5/11completed.
+B3 ACTIVE; B4–B6/F1–F3/публикация/commit не начинались.
+
+### 2026-10-15 — ready mixed UI/count GREEN, queue1 terminal и ручной retry
+
+Exact ready APK aa4cd823…590de4. Actual header/menu одновременно Download+Cancel;
+постановка active job сохранила5/11ready, после completion UI обновился6/11→7/11→8/11.
+Preflight5completed+1queued+5new, без дублей. Radios возвращены exactly к свежему
+beforeairplane0/wifi1/mobile1; это новый snapshot, старое mobile0 не применялось.
+Queue1 дошла до8fixture completed и3finite failed,0visible active. Fresh native
+midpoint backup quick_check/FK PASS:control3,8,11notcomplete, остальные8complete.
+Control8failed после намеренногоoffline (UnknownHost), manual retry после восстановления
+сети завершился4539302/4539302. Control3UNPLAYABLE, synthetic11ERROR/REQUEST_ERROR;
+это отдельные конечные результаты, не зависание всей очереди. Финальная сверка
+готовых/marker после temporary external-file scenario ещё обязательна.
+
+Body metrics различаются: один retained-partial transfer3736545bytes/728ms;
+другойwhole4275173bytes закрыл потоки1736704/209137ms и2538469/429ms;
+ещё4173382/132036ms. Retrycontrol8 закончен, tail2900902/403ms.
+Закрытие HTTP-потока само по себе не доказывает сбой или complete: completion
+подтверждается отдельно DownloadManager. Низкая скорость воспроизведена на части
+потоков, root cause (CDN/route/transform/Range) пока не установлен, universal speed
+claim нет. Safe metrics JSON и raw logs приватны. UI responsive; один memory
+snapshotTOTAL_PSS171299KiB/RSS263960KiB не объявляется baseline/улучшением.
+
+Issue16обновлена сегодняшними source/APK/UI/count/partial queue evidence и OPEN/
+needs-device-check. B3ACTIVE; concurrency2/3/offline/missing/migration/performance/
+finalStable gates остаются. Собственный12699byte synthetic file для basic missing
+scan зарегистрирован и перемещён только внутри собственной test root с hash guard;
+проверка/восстановление ещё выполняются. Это не реальный YouTube file acceptance.
+
+### 2026-10-15 — телефон освобождён, владелец забрал; продолжение только локально
+
+По запросу владельца завершён только текущий basic missing-file scenario.
+Synthetic12699byte fixture: present→ready/path, перемещение собственного файла
+с hash guard→native rescan→ready/path cleared, восстановление→native rescan→ready.
+Штатно сброшены Main/Extra к пустым, Preview перезапущен; final native backup
+CRC/quick_check/FK PASS, synthetic marker/path снова cleared.9реальных fixture
+controls1,2,4,5,6,7,8,9,10completed;3UNPLAYABLE и11ERROR/REQUEST_ERROR конечные,
+active markers0.3initial completed dates и все playlist/occurrence/queue table
+hashes сохранены. Synthetic file не считается целым YouTube transfer.
+Это basic missing-file GREEN; migration/staleCOMPLETED-index/unreadable-provider
+и offline checks этим не доказаны. Whole-cache migration не выполнялась.
+
+Телефон освобождён, отправлено отдельное уведомление; владелец подтвердил, что
+забрал. После release ADB не выполнялся. Phone release receipt и native final
+snapshot приватны. Не возобновлять device gates без новой явной доступности.
+
+Следующая локальная работа B3: проверить, что migrateCachedDownload копирует
+ровно подтверждённые indexed bytes. Гипотеза из source: file.copyTo читает физический
+EOF, а validator допускает дополнительный хвост/внедиапазонные spans; destination
+может получить лишние bytes перед удалением cache. Сначала реальный SimpleCache
+регрессионный RED, затем только доказанный минимальный fix и GREEN/review.
+Это отдельная целостность файла, не объявленный root cause медленного CDN.
+Новые phone PASS после source delta не переносить автоматически на следующую APK.
+
+## Локальное продолжение после освобождения телефона
+
+Финальный native Preview snapshot перед паузой:9real fixture controls completed
+(1,2,4,5,6,7,8,9,10),0active markers;3initial completed timestamps сохранены.
+Временные dlPath/dlExtraPath пустые, synthetic control3 marker/path cleared,
+плейлисты/occurrences/queue hashes не изменились. Телефон освобождён и владелец
+подтвердил, что забрал. После этого обращения к устройству запрещены.
+
+В локальном SimpleCache тесте подтверждён migration integrity defect:
+3новые regressions из7RED — физический appended tail, detached span pastEOF,
+final indexed span crossing expectedEOF. Unbounded file.copyTo мог включать
+эти лишние bytes и затем удалить sourcecache после save. Минимальный fix
+копирует только indexed/expected range, проверяет contiguous coverage и число
+bytes; при truncation/gap бросает IOException до save/delete. Related GREEN
+выполняется, независимый targeted read-only review запрошен. Это отдельный
+локально воспроизведённый дефект, не доказанная причина медленного телефона.
+
+### 2026-10-15 — владелец вернул телефон; local migration7GREEN/review без blockers
+
+Владелец явно сообщил «Телефон вернул»; прежняя временная пауза снята.
+После освобождения и до этого сообщения ADB не выполнялся. Локальный migration
+suite7PASS после3RED; related cache/registry selection GREEN. Одно независимое
+read-only review exact2-file delta: Critical/Important нет. Minor: дополнительные
+гонки read-time truncation/изменения coverage отдельно не инсценированы; guards
+fail before save/remove. Хранение whole file в памяти — inherited, не новый fix.
+Current102non-MD manifest48021430623d8f2d82ff898da50f8e5a559b060d9fa28d01bf205ebb254dfd3c.
+Полный3variant matrix/lint/minified Preview pipeline выполняется (session4385),
+старый source100phone baseline frozen. После GREEN/new receipt — fresh native
+backup/Preview update, затем продолжить обязательные B3 concurrency/offline gates.
+
+### 2026-10-15 — качество: замечание владельца и отложенный F4
+
+Владелец прослушал около3секунд offline control8: явный сбой не заметил, качество
+субъективно кажется низким. Не считать это полной audio acceptance. Actual stored
+format251/audioWebM/Opus/48000Hz/144731bit/s/4539302bytes, preferenceHIGH; sample
+девяти завершённых controls136544..152995bit/s (не полный список offered formats).
+PlaybackState offline control8:3start→middle141541ms→nearend273821ms→1/EOS283062ms,
+buffer283061,error=null. Repeat и radios восстановлены. Это warm-process test
+на source100/ready APK aa4cd823…590de4, не cold и не новая migration APK.
+
+Запрос гибридного офлайн сохранения записан в F4; реализацию владелец явно отложил
+до исправления всех B. Онлайн сохраняет исходный поток. Увеличение bitrate при
+перекодировании не обещается как восстановление качества без потерь.
+
+Migration source102 прошёл1356JVM tests (452×3,75suites/variant,0fail/error/skip),
+оба Core release lint0Error/Fatal (340/338Warnings), minified Preview SUCCESS4m30s.
+APK a7139a7b1de0071b69df3b771d531a94cef6e7660eeb77f19212d4a9d45f7688:
+cert/version/package/16KiB alignment PASS, update-r и extracted installed hash PASS.
+Fresh native preinstall backup integrity/FK PASS. Source fingerprint48021430…dfd3c.
+B3 остаётся текущей. Подготовка concurrency2: только собственные новые control4/9/10
+copies допускаются к повторной загрузке, все отсутствовали в initial library;
+первоначальные3completed не удалять. Новых quality behavior изменений нет.
+
+### 2026-10-15 — повторная пауза и новое явное возвращение телефона
+
+Владелец вновь забрал телефон, затем сообщил «Телефон вернул». Во время паузы
+device действия не выполнялись; приёмка B3 возобновлена. Нормативный верх плана
+исправлен: source102/migration APK/1356PASS заменяют устаревший current source100
+и WAITING_DEVICE. Исторические записи сохранены. F4 только backlog по прямому
+запросу, без encoder или изменений онлайн/скачивания.
+
+### 2026-10-15 — concurrency2 terminal и diagnostic Range RED→GREEN
+
+После повторного возвращения fresh native Preview export round2-return-final:
+ZIP CRC/quick_check ok,FK0;2965songs/4playlists/1221occurrences,18queues/3101items.
+Собственные повторно загруженные controls4/9/10 имеют completed markers;0active,
+3initial completed dates сохранены. До паузы2live streams прошли intentional
+6s network loss, радиофлаги возвращены. Офлайн всех3ещё выполняется; terminal
+marker сам по себе не считается offline PASS. Private evidence outertune-phone-20261015.
+
+Для разбора slow first body / fast tail добавлены только numeric rangeStart/
+rangeLength в first-byte transfer metric.2новых Robolectric tests сначала FAIL
+именно из-за отсутствия полей, затем2PASS; вместе с cache/migration11PASS,0fail.
+Тесты проверяют reuse одного источника/разные ranges,unknown-length,start безinit,
+local/zero-byte ignore и отсутствие synthetic URI/key/auth/cookie в logs.
+Source103 manifest3a3fc0aeb955f85fb0a9032113d9fd1dfa0467e806c6455e64bccac0b8d2d13a;
+старая APKa7139a7b…f7688 пока остаётся установленной. Новый matrix/lint/release
+выполняется. Это наблюдаемость, не доказанное ускорение; Range/itag/HTTP/quality
+поведение не менялось. Private rollback/logs outertune-b3-local-20261015/range-*.
+
+Concurrency2 offline controls4/9/10 accepted on exact migration APKa7139a7b…f7688:
+default network none before cold process(control4; control10 cold repeat),
+middle/near-end and EOS263248/366868/237387ms,error=null. Во время первого
+control10 near-end snapshot state6 был transient buffering; bounded wait
+дал state3и EOS, не persistent failure. Два private harness issues (CRLF
+media_session parser, совпадение row/mini-player title) исправлены; первые
+неудачные scripts не выданы за app failures/PASS. Radios/repeat restored,
+playback paused. Это decoding/EOS, не full human listening acceptance.
+
+### 2026-10-15 — source103 matrix/build и новый preservation blocker
+
+Source103 diagnostic manifest3a3fc0ae…d2d13a: свежие454×3=1362JVM PASS,
+76suites/variant,0fail/error/skip; оба Core lint0Error/Fatal, signed minified
+Preview build SUCCESS4m26s. APK ea4653ef36c228deddcf749bb2a54db69825a31cba6ad2ae710b9d5789dc9796:
+единственный ожидаемый Preview signer/package/version/16KiB alignment PASS,
+source manifest перепроверен. APK пока НЕ установлена; phone source102.
+
+Fresh native pre-update Preview export range-before-update CRC/quick_check/FK
+PASS, песни/плейлисты/occurrences прежние. Но queue18/3101→17/3100 после offline
+play scripts;1старейшая single-item queue отсутствует,2common queue identities
+показывают изменённые single-item contents/titles. Не объявлять все queue данные
+сохранёнными и не считать это автоматически допустимым результатом playback.
+Новые device tests/установка приостановлены до source-grounded разбора; backups
+сохранены, restore/clear/uninstall нет. Независимый узкий read-only review запрошен
+по requesting-code-review. Random-ID collision пока гипотеза; источник проверить.
+
+Владелец отдельно уточнил slow downloads: подтверждено, что это текущая B3 задача,
+НЕ исправлена/ускорение не доказано. Отправлено notification-question со статусом,
+владелец нажал «Принял информацию». Обязательно отправить отдельное такое уведомление
+после доказанного исправления скорости (либо явный итог при завершении B3);
+не путать диагностическую APK/успешный download с проверенным ускорением.
+Issue16обновлена terminal/offline/source103checks и preservation discrepancy,
+остаётся OPEN/needs-device-check. F4 не реализуется.
+
+B3 preservation fix brief: независимый read-only review подтвердил duplicate-ID
+replacement mechanism; точный RNG trigger остаётся гипотезой. Изолировать прежний
+непроверенный candidate в internal overload QueueEntity.generateQueueId(occupied,
+candidate); production QueueBoard вызывает allocator ДО eviction. Сначала тот же
+старый return candidate без защиты: deterministic collision+real Room saveQueue
+RED(title/ordered repeated members сохранены,3distinct IDs). Потом минимальный
+probe increment/Long wrap до свободного ID. Свободный candidate не менять.
+Без RNG/dependency/schema/version changes и без async queue rewrite. Separate
+backup recovery не подменять автоматическим whole-library restore.
+
+### 2026-10-15 — B3 queue collision regression RED→GREEN
+
+Изолирован прежний unchecked candidate в internal overload QueueEntity; baseline
+без guard сохранил прежнее поведение. Настоящий Room saveQueue/readQueue test
+с3different titles и forced candidate42 ожидал3queue, получил1(RED);
+wrap boundary тожеRED, свободный candidatePASS. Минимальный guard increment/wrap
+проверяет текущие master IDs ДО eviction в QueueBoard. После fix3queue tests
++2range tests=5PASS. Dynamic MusicService/addQueue не подменён mock harness;
+production wiring проверен source-review. Независимый final3-file review: blockers
+нет; общая latent async save/prune lifecycle отдельно не переписывалась.
+
+Source106 manifest2dfe5c65a1a2b151c472a86bb271d05e544d556a1df16217be0af7c69564db99;
+fresh457×3=1371PASS,77suites/variant,0fail/error/skip,2m8s. Lint/release pipeline
+выполняется. Fresh native queue-fix-before-update snapshot17/3100,quick_check/FK
+PASS,0новых queue действий; rollback приватный. Локальный recovery rehearsal
+в копии range-before-update восстановил только оригинальные queue18и3101members
+из preview-before, сохранив every other table including sqlite_sequence/settings
+побайтно по content hashes. Archive CRC/quick_check/FK PASS; на телефоне НЕ применён.
+Финальный recovery строить заново от последнего quiescent native snapshot,
+проверить owner edits/все original songIds/maxQueues>=18; после native Restore
+обязателен fresh export/сверка. Native restore service teardown может ещё держать
+старый board — current risk, не PASS; при несовпадении остановить и разбирать
+lifecycle отдельно. Stable не восстанавливать/не обновлять.
+
+### 2026-10-15 — source106 установлен, concurrency3 возобновлена
+
+Новый source106/1371PASS прошёл оба Core lint0Error/Fatal(340/338Warnings),
+minified Preview SUCCESS4m45s. APK99fb05b5…92674c,sole expected Preview signer,
+package/version/16KiB alignment PASS; native update-r без очистки SUCCESS,
+extracted installed APK hash совпал. Первоначальный foreground guard остановил
+раннюю input попытку во время launch transition; bounded explicit Preview launch
+и fresh focus подтвердили Preview. Чужое приложение input не получало.
+Parallelism3выбран native Storage; допускается удалить/повторно скачать только
+свои controls4/9/10, которых нет в preview-before. Queue recovery пока не применён,
+3initial completed не трогать. Скорость пока unresolved, F4 не реализуется.
+
+### 2026-10-16 — новая пауза телефона, локальная работа B3
+
+Прямой запрос владельца: «Продолжай пока все работы без телефона которые можешь
+сделать». После сообщения никаких device calls; native batch3 был запущен ранее,
+скрипт запуска завершился, активных ADB monitoring scripts нет. На телефоне может
+продолжаться уже поставленная приложением очередь; не объявлять её завершённой
+и не обращаться ради отмены/проверки. Source106/installed99fb05b5…92674c frozen.
+Локально продолжать B3 по saved evidence и reproducible regressions, без B4–B6/F.
+
+Локальный B3 brief16октября: проверить QueueDao.updateAllQueues, где @Transaction
+оборачивает launch отдельной IO coroutine вместо всей prune/update операции.
+Регрессия на настоящей Room DB: trigger abort второго update после удаления
+третьей queue; caller должен получить failure, все исходные queues/members и
+metadata должны остаться. Для прежнего detached exception bounded latch и
+временный default uncaught handler только для synthetic forced failure, без
+пропуска неожиданных ошибок. Затем минимальное удаление внутреннего launch,
+сохранение существующего @Transaction/IO callers, success/reorder и rollback
+GREEN. Не заявлять этим исправление stale snapshot ownership/restore lifecycle
+или скорости CDN; телефон на паузе. Source106installed остаётся frozen baseline.
+
+Atomic queue persistence: expanded old RED expected([1,2,3],failure=true),
+actual([1,2],false). Minimal removal of inner IO launch retains all writes in
+Room @Transaction; selected queue/backup/restore suites GREEN51s. Отдельный
+disk-backed Room/production installRestoredFiles test: closed old DAO rejects
+late snapshot and restored queue99 survives (PASS). Первоначальный Windows
+fixture path error устранён короткими test/file names; не выдаётся за app RED.
+Реальный Android service lifecycle по-прежнему requires device, без утверждения
+о всём restore flow.
+
+Следующий локальный B3 brief: MusicService.saveQueueToDisk вызывает prune даже
+когда qbInit=false и board ещё пустой; комментарий уже описывает ранний teardown.
+Выделить прежний persist path в маленький production QueuePersistence helper
+без изменения поведения; Room regression uninitialized empty сохраняет3queues
+(старый path удаляетих), initialized explicit-empty по-прежнему очищает очередь,
+initialized nonempty сохраняет position/ordered members. После assertion RED
+минимальный guard !initialized return; сервис передаёт qbInit snapshot ДО
+чтения board. Не менять очередь после init/эвикшен/настройки/схему или сеть.
+
+B3 local111 candidate после phone pause: QueueDao atomic prune/update +
+MusicService initialized-before-snapshot guard в QueuePersistence. Old early-stop
+Room RED expected[1,2,3],actual[]; guard→selected5suites/28PASS. Source111 manifest
+90916a8a9ba2e1de06e9c65d4cf12f9b14cecf69cdd789b72b662e2788332d63.
+Full3variant/lint/minified Preview выполняются; на телефоне frozen106. Независимый
+узкий review новых5files: blockers нет, IOcallers/Roomtransaction/flagordering
+проверены. Closed DAO lifecycle test — localRoom, не весь Android service flow.
+Остаются shared mutable snapshots/re-init/stale competing jobs как пределы;
+их не объявлять причиной конкретного телефонного сбоя без отдельной регрессии.
+Recovery helper дополнительно отклоняет неизвестные queues, изменённые metadata/
+ordered members/shuffle и изменённый относительный порядок surviving original
+queues. Rehearsal на старом queue-fix-before-update snapshot: own temporary2,
+unknown owner edits0,queue18/3101restored only in private copy,other tables
+(including sqlite_sequence)/settings unchanged,CRC/quick_check/FK PASS.
+Это не свежий телефонный snapshot16октября и не применённое восстановление.
+
+### 2026-10-16 — завершение доступной локальной части B3, device gate сохранён
+
+Точный source111 manifest90916a8a9ba2e1de06e9c65d4cf12f9b14cecf69cdd789b72b662e2788332d63
+после сборок снова совпал. Fresh matrix:StableCore463+PreviewCore463+StableFull463
+=1389PASS,79suites/variant,0fail/error/skip. Команда :app:testStableCoreDebugUnitTest
+:app:testPreviewCoreDebugUnitTest :app:testStableFullDebugUnitTest --max-workers=2.
+Затем :app:lintStableCoreRelease :app:lintPreviewCoreRelease
+:app:assemblePreviewCoreRelease --max-workers=2:BUILD SUCCESSFUL4m58s.
+Lint0Error/Fatal,340/339Warnings. Preview339вместо исторических338: в затронутых
+Kotlin файлах нет lint findings; текущий межвариантный countdiff относится к
+NewerVersionAvailable, cached version metadata различаются. Версии зависимостей
+не обновлялись; нулевой warning count не заявляется.
+
+Новая локальная Preview APK SHA256a98acb36fc0d3ee56fadc0a02abefff6deea0143fcbb429238b9f10b0b914a0a:
+sole original signer25f64fa0…bf63/package/version0.11.1/code92/16KiB alignment
+PASS, source manifest rebound. Private artifact/receipt queue-local-preview.apk/
+queue-local-apk-receipt.json и queue-local-*.logs в outertune-b3-local-20261015.
+На телефон НЕ установлена. На устройстве остаётся source106/APK99fb05b5…92674c.
+
+Независимый narrow review: блокеровнет. Guard не закрывает недоказанные гонки
+re-init/поверхностных mutable snapshots/competing Board jobs; closed DAO тест
+не равен реальному Android service lifecycle/restore. Aislop Kotlin unsupported:
+без CLI score/установки зависимостей, native compiler/tests/lint и manual review.
+README EN/RU проверены: не заявляют новый accepted pair/speed guarantee; draft
+CHANGELOG/release notes обновлены только относящимися queue safeguards.
+Issue16обновлена этими source-bound результатами и остаётся OPEN/needs-device-check.
+Git diff --check PASS (line-ending warnings не defects); статус/links/mirror
+проверены отдельно. Commit/push/publication/version/tag и B4–B6/F не начинались.
+
+Следующий первый шаг ПОСЛЕ прямого возвращения телефона: exact installed/state
+и исход запущенного до паузы batch3, fresh native Preview backup и integrity/
+preservation compare. Снять уже доступные numeric Range metrics source106,
+не повторять удаления/постановку слепо. Для нового111candidate требуется
+обновление без очистки и относящаяся phone acceptance; продолжить offline/
+restart/network/performance и безопасный queue recovery только от нового
+quiescent snapshot с owner-edits guard и immediate post-restore native export.
+Параллельность вернуть к исходному1; initial3downloads/VPN/Stable не изменять.
+Скорость не объявлена исправленной, отдельное уведомление по её реальному
+исправлению обязательно. B3WAITING_DEVICE/неDONE, телефон PAUSED.
+
+### 2026-10-18 — повторный B3local, затем разрешён B4local
+
+Прямой запрос владельца разрешает после повторного локального прохода B3
+перейти к локальной B4 без закрытия device gates B3. Телефон PAUSED: никаких
+ADB/чтения/установок; B5/B6/F/публикация/commit не разрешены. Source111 manifest
+90916a8a…8332d63 свежо совпал по всем111файлам. Сначала B3: проверить real
+SimpleCache read-time truncation/потерю покрытия после successful preflight;
+ожидается IOException до save/remove и сохранение оставшихся bytes. Три
+детерминированных сценария без sleeps/production hooks. Независимый narrow
+review остаточного migration бага не нашёл; предложены эти проверки.
+Queue re-init/shared mutable snapshots/competing jobs остаются отдельными
+рисками; не переписывать lifecycle по догадке. После B3local результата —
+B4 source/ACK/readback/ownership/transport regressions, без account writes.
+Случайный private log в основном checkout сохранён вне Git без печати данных.
+
+B3local18октября:5selected suites/21PASS (DownloadManagerOt10, QueueIdentity3,
+QueuePersistence5, QueueRestoreLifecycle1, DownloadTransferMetrics2),0fail/error/skip.
+Команда :app:testStableCoreDebugUnitTest --tests '*DownloadManagerOtTest'
+--tests '*QueueIdentityTest' --tests '*QueuePersistenceTest'
+--tests '*QueueRestoreLifecycleTest' --tests '*DownloadTransferMetricsTest'
+--max-workers=2, BUILD SUCCESSFUL1m. Новые3cache read-time проверки сразу
+GREEN: действующие guards уже защищают от truncation/потери leading/trailing
+coverage; это дополнительная проверка, не новый production fix/ускорение.
+Локальных оснований менять CDN/Range/itag нет. Queue re-init/shared mutable
+snapshots/competing jobs требуют отдельного runtime reproduction; не выдаются
+за закрытые. B3 возвращается WAITING_DEVICE, теперь ACTIVE только B4local
+по прямому запросу18октября. Evidence: outertune-local-20261018/b3-recheck.log.
+
+B4local brief18октября: (1) перенести существующий DB/ACK path из Compose
+в internal extension в ConfirmedPlaylistAddition без изменения поведения;
+это даст real Room coverage именно production commit, а не копию lambda вtest.
+Проверить отсутствие POST/local commit после снятия isEditable у выбранной
+цели, сохранение подтверждённых50до следующего POST,101ordered occurrences,
+transaction abort, lost ACK/readback и local-only rows. RED прежде guard.
+(2) OnlinePlaylistViewModel сейчас принимает self-loop/repeated continuation
+и параллельный stale ответ: проверить bounded single fetch/полноту/сохранение
+прежних songs и token для retry. RED→минимальный guard/serialization→GREEN.
+(3) проверить целиком source continuation/identity, новые цели/ACK wire suites;
+никаких account calls. Rollback исходников приватно outertune-local-20261018.
+Все изменения в существующем dirty worktree, без schema/deps/version changes.
+
+B4local:6new regressions действительно RED (readonly remote/local target,
+неполный/неоднозначный source, incomplete/selfloop/stale continuation), затем
+GREEN с минимальными guards и Mutex. Production DB/ACK flow вынесен из Compose
+в существующий ConfirmedPlaylistAddition; UI вызывает именно его. Реальная
+Room покрывает101ordered mixed occurrences, ACK commit до следующего send,
+отмену между batches, forced transaction failure, same-name/new-empty target.
+Интеграция real production mutationClient + настоящий loopback socket + Room:
+первая порция50commit до второй1, вторая applied и response lost; ровно2POST,
+один readback восстановил51distinct target memberships, outcome остаётсяfailure.
+Actual YouTube endpoint не вызывался: loopback использует production transport,
+body/ACK parser и тот же DB coordinator; отдельный wire suite покрывает API path.
+Full source2pages/51same video+distinct set IDs принят; repeated set across
+pages отклонён передmetadata insert. :innertube:test + targeted app BUILD
+SUCCESSFUL18s, live testsSKIP; полный3variant matrix выполняется. Evidence:
+outertune-local-20261018/b4-red.log,b4-green.log,b4-integration.log,source manifest.
+
+### 2026-10-18 — локальная B3→B4 завершена, phone gate сохранён
+
+Source114 manifest7fbc6023f6ef5937ec67cc19f3395e2f7a4adf47fac3ac40fefb3c11d4e462b6.
+Итоговая post-latch команда :app:testStableCoreDebugUnitTest
+:app:testPreviewCoreDebugUnitTest :app:testStableFullDebugUnitTest --max-workers=2:
+BUILD SUCCESSFUL1m50s,483×3=1449PASS,80suites/variant,0fail/error/skip.
+Предыдущий0cdb…matrix тоже1449PASS; после него изменён только concurrency test,
+который теперь блокирует первый HTTP до входа второго caller(UNDISPATCHED),
+без sleep и с finally release. Новая полная matrix привязана к7fbc…source.
+
+:app:lintStableCoreRelease :app:lintPreviewCoreRelease :app:assemblePreviewCoreRelease
+--max-workers=2:SUCCESS5m31s; lint0Error/Fatal,340/339Warnings+3Hints. Upstream
+Compose mapping/Gradle deprecations сохранены в логах, не объявлены устранёнными.
+Minified universal Preview30b73774a4d3e868041395d615b76f8ccbe3dd86a9d15292466ad5874ddaed9c:
+sole original signer25f64fa0…bf63/package/version0.11.1/code92/16KiB PASS.
+Во время release изменён только test file; main114 fingerprints оставались
+неизменными, финальный manifest/APK снова сверен. APK НЕ установлена/не опубликована.
+Private receipts/копии XML/logs/rollback: outertune-local-20261018. Translation audit
+51locales/580keys/0defects; diff/link/mirror audit выполняется отдельно.
+
+Независимый final review production/test wiring: Critical/Important нет.
+Первоначальный minor о scheduling в concurrent test устранён latch/UNDISPATCHED;
+review уточнения без замечаний, повторный full matrix GREEN. Source guard
+ограничен переносом; global completed()/LM/album/download behavior не переписаны.
+Real socket uses production mutationClient/body/ACK parser и coordinator/Room,
+но не вызывает настоящий authenticated YouTube endpoint. Server policy для
+повторов/newly-created readiness, rendered UI/cold restart требуют device/account.
+
+B3 WAITING_DEVICE: скорость всё ещё unresolved; новый CDN/Range/bitrate fix не
+придуман. Повторный B3local21PASS добавил3actual read-time cache guards checks.
+Существующие re-init/shared mutable queue/competing jobs риски не объявлены
+закрытыми и не доказаны как причина телефонного сбоя. B4 WAITING_DEVICE/local
+часть завершена. Никаких ADB/device calls/account writes после паузы; source106
+и batch3outcome frozen unknown. Recovery не применён. B5/B6/F, commit/push,
+новая версия/tag и публикация не выполнялись. Первый следующий шаг — п.3выше
+после явного возвращения телефона, без повторения уже завершённых local checks.
+
+Финальный audit18октября:9entry/status docs побайтно совпали между checkout,
+0missing local links,git diff --check PASS обоих checkout. Все114source hashes
+и состав dirty non-MD совпали с7fbc…manifest; HEAD/tag неизменны; предыдущая
+private APKa98…сохранена. Issues16/17обновлены, тела после update подтверждены,
+обеOPEN/needs-device-check. Полный аудит:private b4-final-audit.json.
+
+### 2026-10-19 — B3 device/speed acceptance возобновлена
+
+Прямой запрос владельца вернул телефон для B3, приоритет slow transfer. Весь
+source114 manifest7fbc…и private Preview30b737…снова совпали; повторная JVM/build
+без изменения source не нужна. До update: сохранить installedAPK/state/logs,
+исход queue3 и fresh native Preview/Stable export, сверить integrity/owner edits.
+Не удалять original3completed/VPN/чужие файлы, не применять старый recovery.
+Методика speed: тот же доступный control/quality/representation/маршрут/parallelism;
+разделить resolution, request→firstbyte, body bytes/time, numeric position/length,
+retry/failures; повторные cold/warm/full/range cases минимум3на каждой стороне.
+До production fix зафиксировать baseline и критерий: median full transfer ≥2×
+либо доказанное устранение повторяемого slow first-body участка без ухудшения
+целостности/cancel/restart. Если причина не установлена, не менять Range/URL
+наугад и не заявлять универсальный Mbps. Raw evidence только в private
+outertune-phone-20261019. Отдельное notification-question после доказанного
+speed fix остаётся обязательным. B4account/B5/B6/F/release не разрешены.
+
+### 2026-10-19 — snapshot/update/диагностика до первого байта; телефон освобождён
+
+ADB сначалаunauthorized, владелец разрешил системный USB prompt. До update:
+installed Preview source106/hash99fb05b5…92674c, version92; процесс не работал,
+старые Range transfer events не сохранились. Fresh native Preview integrity/FK
+PASS:2965songs/4playlists/1221occurrences/17queues/3100items; все9доступных controls
+ready, включая4/9/10после batch3. Это terminal snapshot, не proof peak3/скорости.
+Original3completed dates сохранены. Fresh native Stable backup также PASS:
+2983songs/3playlists/17queues; новые owner данные не сравнивать с устаревшим
+whole-library snapshot и не перезаписывать его. Archive/raw data только private.
+
+Preview114/30b73774a4d3e868041395d615b76f8ccbe3dd86a9d15292466ad5874ddaed9c
+установлен update-r без clear; извлечённый installed hash совпал. Parallelism
+штатно возвращён1. Own control10отсутствовал в initial library и не localPath;
+только его копия удалена для cold retest. На этом маршруте первый байт не
+получен:0transfer events/0bytes; player_js outcome failed/InterruptedIOException
+повторился. До полного URL resolution тело не началось. Это другая фаза, чем
+прежний slow first-body; Range-гипотеза сегодня не измерена и speed fix не доказан.
+
+Текущая задача остановлена native Cancel:STATE_STOPPED1/stopReason1/0bytes.
+Финальный native Preview CRC/quick_check/FK PASS: counts прежние; playlist/
+playlist_song_map/queue/queue_song_map hashes совпали с fresh before. Original3
+completed dates сохранены; active Song markers0. Own control10временно неready
+и требует retry позже; остальные контролы не удалялись. Radio flags0/1/1
+неизменны, Preview не играет, parallelism1; VPN не переключался. Recoveryнеприменён.
+Phone release receipt:private outertune-phone-20261019/phone-release-receipt.json.
+Никаких device calls после этого release до явного возвращения владельцем.
+
+Следующее локально: разобрать доступные startup timeout stages; DEBUG stage logs
+в release недостаточны для времени STS/PoToken/main request. Проверить короткую
+обезличенную INFO telemetry регрессиями, не заявляя её speed fix. Изменение
+Range/known contentLength пока не делать по догадке: source review подтвердил
+0/UNSET→noRange, p/UNSET→openRange и риск раннего EOF/неверной length.
+После нового возвращения — сеть/endpoint readiness и новые phase measurements,
+сопоставимые cold/range cases; не считать0bytes доказательством медленногоCDN.
+
+### 2026-10-19 — локальная диагностика подготовки потока (до реализации)
+
+Владелец подтвердил, что забрал телефон; PAUSED до нового явного возвращения.
+Гипотеза для проверки: release скрывает DEBUG времена STS/PoToken/resolution,
+поэтому captured player_js timeout нельзя корректно распределить по этапам.
+Изменить только WebPlayerPreparation, retryPlaybackResolution и их реальные
+Robolectric tests: ограниченные INFO start/end события, анонимный session counter,
+монотонное elapsedMs, available/unavailable/failed/cancelled/timed_out исходы.
+Не печатать ID/URL/visitor/token/exception message и не менять timeout/retry/
+Range/авторизацию/мемоизацию. Проверить RED→GREEN, отмену владельца против собственного
+budget, отсутствие секретов и лишних событий при memo hits; затем app suites,
+release lint и minified Preview. Изменение закрывает пробел диагностики, а не
+критерий ускорения B3. Локальный rollback: private outertune-local-20261019/*.before;
+сохранить предыдущие APK/receipts и все остальные dirty изменения.
+
+Локальный source review Media3: приложение использует включённые исходники1.8.0.
+Реальный путь DownloadManager→ProgressiveDownloader→CacheWriter→downloadCache→
+resolver→playerCache→OkHttp; withResolvedStream сохраняет position/length.
+HttpUtil даёт0/UNSET→без Range, p/UNSET→bytes=p-, p/L→конечный диапазон.
+Форматная длина закреплена в custom LENGTH_KEY, не standard KEY_CONTENT_LENGTH;
+она не делает первый DataSpec конечным автоматически. Это различие в коде,
+не доказательство CDN throttle. Ручной Range может дублироваться с Media3.
+При будущем изменении known length обязательны реальные two-cache/resolver/HTTP
+fixtures: cold/resume/finite holes,200ignoredRange/206, short/truncated EOF,
+точные bytes/hash и сохранение representation. Одна конечная длина без проверки
+целостности может позволить CacheWriter принять укороченный поток; поэтому
+production Range/length сейчас не менялись.
+
+Разбор timing из saved log: first player_js failure60.024s после DOWNLOADING,
+second150.063s; native Cancel168.263s, bytes0. Совпадение интервала90.039s
+с resolution budget90s допускает повторный заход Media3 после первой неудачной
+resolution; это гипотеза, а не установленный порядок запросов (старые DEBUG
+start/end отсутствуют). Новые anonymous session counters нужны в том числе для
+разделения внутренних attempts и новых resolution при retry Media3. Проверять
+сначала parallelism1. Точного endpoint/активного маршрута saved logs не установили;
+connectivity dump с историческими request types не считать доказательством VPN path.
+
+
+### 2026-10-19 — локальный диагностический проход завершён; следующая проверка после возврата
+
+Delta к source114/7fbc…только WebPlayerPreparation.kt, YTPlayerUtils.kt и
+WebPlayerPreparationTest.kt. INFO пары start/end для timestamp/token, resolution
+и attempts, анонимный process-local counter и монотонное время; memo hits молчат.
+Внешняя отмена/parent timeout пробрасываются, прежний budget failure остаётся
+IOException; без новых retry/тайм-аутов/Range/credentials/зависимостей. Логи не
+выводят track ID/URL/visitor/token/exception message. Не измеряют каждый inner
+player HTTP request отдельно, поэтому точный endpoint остаётся неизвестным.
+
+RED: :app:testPreviewCoreDebugUnitTest --tests '*WebPlayerPreparationTest'
+17tests/5expected failures до INFO реализации. GREEN: тот же production flow
+и StreamUrlResolutionTest/DownloadTransferMetricsTest —24PASS; теперь18preparation
+тестов, включая parent timeout, pending-start, bounded memo logs и privacy.
+Полная :app:testStableCoreDebugUnitTest :app:testPreviewCoreDebugUnitTest
+:app:testStableFullDebugUnitTest --max-workers=2:488+488+488=1464PASS,
+80suites каждый/0fail/error/skip, SUCCESS2m34s. Source manifest114:
+f15cfe181333f58170655132f3c3bd65f2d61e0e4d04f0ecd188eb8d0b3c7f09.
+:app:lintStableCoreRelease :app:lintPreviewCoreRelease --max-workers=2
+SUCCESS3m50s,0Error/Fatal;340/339Warnings и3Hints, прежний состав.
+:app:assemblePreviewCoreRelease --max-workers=2 SUCCESS2m18s; предупреждение
+Compose stack-trace mapping для AboutLibraries не препятствует сборке.
+
+Private APK ad49f260d6fb744f9ef96d91ad07c4dabc1aaa8711604ebe3e36cf5f9cb33b1a:
+com.dd3boh.outertune.preview,0.11.1/code92, apksigner/sole original cert/16KiB
+zipalign PASS. DEX apkanalyzer подтвердил реальные Log.i calls в обоих изменённых
+production classes и сохранённые phase markers после R8. Это static artifact
+проверка, не запуск на телефоне. Независимый focused correctness/privacy review:
+blockers0; Aislop Kotlin не поддерживает, фиктивный CLI score не выставлялся.
+Свидетельства и rollback только private C:\Users\bage\.codex\tmp\outertune-local-20261019:
+telemetry-source.txt, telemetry-only.patch, telemetry-matrix.json,
+telemetry-lint.json, telemetry-apk-receipt.json, telemetry-dex-receipt.json,
+telemetry-review.json. Старый установленный30b…и его receipts сохранены.
+
+B3 НЕ DONE: speed fix не доказан. После сообщения «телефон вернул» — fresh
+состояние/backup с guard owner edits, update только Preview без clear при нужде,
+endpoint preparation при parallelism1, retry control10 и фазовые сопоставимые
+измерения. Отдельное уведомление-вопрос после доказанного speed fix обязательно.
+B4account/B5/B6/F/commit/push/release/version/tag не выполнялись. Телефон PAUSED;
+после release receipt ни одного ADB/device обращения. Текущий локальный шаг
+завершён без закрытия обязательной B3 device/performance приёмки.
+
+### 2026-10-19 — новое возвращение телефона; три полных baseline на telemetry
+
+В текущем чате владелец явно подключил и предоставил телефон для продолжения B3.
+Это отменяет предыдущую PAUSED, но не разрешает B4 account writes/публикацию.
+Кандидат/HEAD прежние; все114non-MD hashes и состав dirty совпали с f15cfe…3c7f09.
+Повторять1464JVM/lint/build без source delta не требовалось. Fresh installed
+baseline30b737…подтверждён и сохранён; затем native Preview/Stable backup:
+CRC/SQLite quick_check/FK PASS. Preview table hashes совпали с последним release
+snapshot, Stable — с прошлым native snapshot; owner данные не перезаписывались.
+Update-r telemetry ad49…SUCCESS без clear; extracted installed hash MATCH.
+
+Три отдельных полных сетевых загрузки одного disposable control10, по3795507bytes,
+itag251/Opus152995bit/s, HIGH, parallelism1; radio flags0/1/1 и VPN не менялись.
+Первый process-cold, следующие preparation-warm; перед повторами удалена только
+собственная копия control10 через native «Удалить из загруженных». Это разные
+preparation состояния, не три process-cold запуска. Сумма body bytes в каждом
+прогоне равна DownloadManager COMPLETED bytes; повторное заполнение из кеша
+не выдано за сетевой transfer. Независимый content hash/offline EOS здесь не сняты.
+
+| Прогон | DOWNLOADING→COMPLETED | Начальный body (bytes / ms) | Конечный повторный body (bytes / ms) |
+| --- | --- | --- | --- |
+| 1 | 110.256s | 3342320 / 104611 | 453187 / 131 |
+| 2 | 100.268s | 3080176 / 96828 | 715331 / 305 |
+| 3 | 97.464s | 3031024 / 95184 | 764483 / 262 |
+
+Медиана полной загрузки37853.6bytes/s (~37.9KB/s); начальный body ~32KB/s,
+конечный2.35–3.46MB/s. Во всех трёх initial DataSpec position0/lengthUNSET;
+повторный position равен фактически прочитанному, length — точному остатку.
+В первом resolution4273ms (timestamp1376ms/token1299ms), firstbyte953ms;
+preparation timeout60/150s сейчас не повторился. Закрытие первого transport
+и новый запрос наблюдаются без native cancel; причина закрытия/HTTP response
+headers новым логом не установлены. Совпадение finite range с быстрым остатком —
+подтверждённое наблюдение, не доказательство причинности Range или n-transform.
+Production Range/length/retry/качество не менялись; speed fix НЕ доказан.
+
+Финальные native Preview/Stable exports CRC/quick_check/FK PASS. Preview:
+2965songs/4playlists/1221members/17queues/3100queueitems,0active markers;
+в song изменён только dateDownload собственного control10. Все остальные
+song поля/исходные completed dates, playlist/queue и их mapping hashes сохранены;
+кроме song изменён только format после нового resolution. Preview preferences
+побайтно по значениям неизменны, включая HIGH/parallelism1; Stable все table
+hashes неизменны. Recovery/restore не применялись; Stable APK не обновлялся.
+
+Private evidence: outertune-phone-20261019-return2/{before-state.json,
+speed-baseline-summary.json,preservation-summary.json,final-state-summary.json},
+native archives/audits и raw logs. Вспомогательные CLI scripts py_compile PASS;
+локальный Aislop0.18.1: только print/dispatch heuristics,0security findings,
+ruff engines SKIP (не установлен); это не Kotlin/Android quality score.
+Issue16прочитана через GitHub connector: OPEN/status:needs-device-check,
+чужие обновления не менялись. gh CLI без auth, login/секреты не запрашивались.
+
+B3 ACTIVE/не DONE; телефон остаётся доступен по прямому разрешению владельца,
+активных downloads нет. Следующий конкретный шаг — изолировать initial finite
+Range от position/cache/reconnect: реальные Media3 two-cache fixtures с production
+resolver, cold/resume/finite holes,200/206, honest short206 и truncated EOF,
+точными bytes и representation. До экспериментальной APK запретить false complete
+при раннем EOF; затем контролируемый A/B на том же маршруте минимум3на сторону.
+Не исправлять Range/length по одному быстрому tail и не объявлять B3/notification
+gate закрытыми. Остальные queue/restart/concurrency/migration/provider/offline/
+403rotation gates остаются открытыми; B4 WAITING_DEVICE/account permission.
+
+### 2026-10-19 — finite Range: проверяемый эксперимент и защита EOF
+
+Новый прямой запрос: продолжать до полной B3, телефон доступен. Гипотеза:
+initial0/UNSET вызывает медленный body, finite0..length-1 устраняет его при
+неизменных URL/itag/quality/route. Это ещё не установленная причинность.
+План: (1) выделить прежний download-only resolver/HTTP factory без изменения
+поведения; реальные two-cache/socket RED для initial finite и short206/EOF;
+(2) минимальные download-only DataSpec bound + HTTP length/range validation,
+defence completeness по pinned length; cold/resume/holes/200/206/cancel/точные
+bytes GREEN; playback helper не менять; (3) review, app matrix/lint/minified
+Preview/receipt; fresh native backup и update-r; ≥3matched full и partial cases,
+порог median≥2× либо доказанное устранение slow body; (4) остальные B3 device
+gates и сохранность, только затем DONE. Нет B4writes/B5/B6/F/publication.
+Rollback собственных production originals: private outertune-range-20261019.
+
+Локальный прогресс finite Range: initial10tests дали7RED на прежнем поведении:
+initial/open resume Range, honest short response, mismatched ContentRange и
+pinned-length false-ready. Минимальный download-only bound/HTTP read guard и
+completeness pin guard дали GREEN; finite-hole EOF потребовал download-only
+recordContentLength(defaultfalseдля остальных callers). Expanded14GREEN.
+Дополнительные проверки дали2RED из18:206total отличается от pinned и
+unknown-format partial206 принимается за целый ресурс. Исправлены передачей
+pinned total через private DataSpec context, проверкой HTTP total/range/bytes;
+исходный customData перед HTTP восстановлен. Position==total соответствует
+Media3 legalEOF, >total отклонён.18tests GREEN39s; полная matrix/lint/Preview
+release выполняются на source117 manifest1618e8d919c4d1b81a45e39f6261ae6b70471babd10d0f0b3085377c06a02540.
+Общий playback helper/URL/качество/retry бюджеты не менялись. APK ещё не готова
+и НЕ установлена; device baseline остаётсяad49. Fresh range-before Preview/
+Stable backups CRC/quick_check/FK PASS; текущие native counts сохранены.
+
+Source117/1618e8…matrix/release завершены:506×3=1518PASS,81suites/variant,
+0failure/error/skip; оба Core lint0Error/Fatal (340/339Warnings+3Hints).
+Minified Preview SUCCESS9m49s; APKafe11ebafedf53b1050e331092072e5796e3266a3d544d7d7edc183cd34abdb1,
+sole original Preview signer/package/version92/16KiB alignment PASS, guard
+exception strings найдены в DEX. Native update-r без clear SUCCESS, extracted
+installed hash MATCH. Полный pipeline source-bound; не новая поставка/публикация.
+
+До update стараяad49снова дала32KB/s; только свойcontrol10 остановлен native
+Cancel. Download state STOPPED1/bytes409600, фактический closed transport417792bytes.
+После update ручной native retry начал Range417792/3377715, передал ровно3377715
+за505ms и COMPLETED3795507/3795507; resolution3802ms. Это реальное сохранение
+partial cache через обновление и корректное возобновление. Пока не speed-fix
+приёмка: нужны ≥3initial0/full прогона, они выполняются. Пользовательские
+исходные completed не удалялись; полная финальная data/offline приёмка ещё впереди.
+
+Три полные сетевые загрузки finite initial Range0/3795507 завершились за
+1.145/1.410/1.582s против baseline110.256/100.268/97.464s; медиана100.268→1.410s,
+71.11× на том же контрольном треке/VISIONOS/itag251/HIGH/parallelism1.
+Каждый прогон передал ровно3795507bytes по сети; body453/542/582ms, не cache hit.
+Preparation новых full-прогонов тёплая; baseline включает один холодный запуск,
+но body95–104s→0.45–0.58s отдельно подтверждает устранение slow-body симптома.
+Это доказательство данного маршрута/представления, не универсальная гарантия.
+Отдельное notification-question отправлено; владелец ответил «Принял, продолжай B3».
+Private range-speed-comparison.json; B3 целиком ещё ACTIVE, не DONE.
+
+На этом же installedafe11…: cold process без default network, native owncontrol10
+play/seekmiddle/seek98%/EOS PASS, errorNull, EOS237385ms/buffer237381ms.
+Repeat и radio flags0/1/1 восстановлены, playback остановлен. Пользовательские
+загрузки не удалялись. Private round2-offline-control10-result.json.
+
+### 2026-10-20 — продолжение B3 после нового подключения телефона
+
+Прямое сообщение владельца вновь разрешило device acceptance. Fresh installed
+Previewafe11…и Stable4e8a…хеши совпали; radio flags0/1/1. Начат fresh native
+Preview backup до дальнейших batch-тестов. Для destructive-edge приёмки добавлены
+только androidTest fixtures: отдельные packages preview.debug и preview.debug.test,
+без подмены Preview/Stable, без доступа к их данным. Сборка294tasks SUCCESS1m12s.
+Изолированные Android migration/stale-index/provider tests запускаются; PASS
+пока не заявлен. Release production source117 после матрицы не изменялся;
+новые instrumentation files не входят в установленный release APK.
+
+Android storage expanded6PASS: полный production migration callback использует
+DownloadManagerOt/DownloadDirectoryManagerOt и native ContentResolver/file-backed
+DocumentFile, точные6bytes, pending→rename→index, удаление источника только после
+успеха. Interrupted copy удаляет pending, сохраняет source. Это isolated debug
+package, не глобальная миграция пользовательских original3 и не тест vendor SAF.
+Отдельный настоящий Binder provider query failure сохраняет прежний index и
+восстанавливается после возврата provider. Первая Kotlin provider fixture не
+запустилась standalone без Kotlin runtime; заменена framework-only Java fixture,
+исправлен только тестовый harness, не приложение. Финальный storage run6/6PASS.
+
+Native WebView rotation2PASS в отдельном debug package: production cipher manager
+меняет окна при21090930→ec429320, использует matching config и проверяет signature/n;
+invalid n требует ровно одного refresh и нового окна. JS контролируемый synthetic,
+не утверждение о будущих неизвестных YouTube players. Реальный текущий release
+20октября21:37:31 получил IOS body403, invalidated URL; fresh VISIONOS/itag251
+resolution1628ms, finite0/3795507 и COMPLETED3795507bytes21:37:37.
+Private current-live-403-chain.json; повтор одного rejected URL не зациклился.
+Дополнительный real-socket Range403 regression:19tests×3variants=57PASS,
+prefix17000bytes сохранён, manual retry докачивает точно; native production source
+после release matrix не менялся (116manifest entries byte-identical, изменён только test).
+
+Parallelism1: mixed preflight6completed/1active/4new;3сетевые successful и2finite
+failures, peak body1. Pending batch пережил force-stop/restart без сети; native
+Cancel дал2STOPPED/stopReason1, completed остались. Background return/focus/radios
+PASS. Первый UI harness ошибся с retained detail search/закрытием context menu;
+невалидные попытки сохранены отдельно, не засчитаны как PASS. Проверки2/3 идут.
+
+Fresh20октября pre-test snapshot:2965songs/4playlists/1221members/17queues/3100items,
+CRC/quick_check/FK PASS. По сравнению с19октября queue contents/order/shuffle и
+playlists идентичны; один surrogate mapping id пересоздан при offline play,
+semantics не изменились. Историческое повреждение15октября по-прежнему есть:
+15original queues совпали,2заменены ownfixtures,1missing. Владелец20октября явно
+разрешил восстановить original18 только через fresh guarded merged Preview backup
+после тестов, сохранив остальные текущие данные. Старую rehearsal не применять;
+Stable не восстанавливать. На момент этой промежуточной записи recovery ещё НЕ
+применён; окончательный результат ниже.
+
+### 2026-10-20 — B3 DONE: финальная сверка приёмки и данных
+
+Итог: [source-bound B3 acceptance](V92_B3_RANGE_ACCEPTANCE_2026-10-20.md).
+Speed proof71.112× на одном matched route принят владельцем. Текущий exactAPK:
+batch1/2PASS, batch3реальный body/resolution peak3, успешные controls4/9/10,
+три offline Play/seek/EOS PASS. Потеря сети при активном теле подтверждена,
+но тело завершилось из буфера: строгий extra harness truncation assertion НЕ
+засчитан как PASS. Отдельный реальный force-stop после first_byte сохранил442368
+bytes и после cold restart докачал3353139 точно до3795507COMPLETED. Зависания,
+ложная готовность и повреждение файлов не обнаружены. Live403→fresh URL→full
+COMPLETED; synthetic native rotation2PASS, isolated Android storage6PASS.
+
+Release matrix1518PASS и targeted follow-up57PASS привязаны к проверенному source.
+Final121manifest43ac98168e8730c278cd831cd7aedf4b1abd97685852e9c30214239bdcfd440d:
+production не менялся после build/test/lint. Final git diff check без whitespace
+ошибок; Kotlin/Java не поддерживаются Aislop, score не заявлен.
+
+Разрешённое native Preview recovery выполнено из нового guard backup. Два
+post-export с cold restart и третий финальный экспорт:18original queues/3101
+occurrence rows точно, все остальные fresh tables/settings (включая sqlite_sequence)
+сохранены. Original3completed прежние; изменены download dates только own4/9/10,
+active sentinel0. Fixture9/11ready, остальные2finite unavailable. Parallelism1,
+repeat/radios0/1/1 восстановлены. Debug/test packages удалены после hash verification.
+
+Stable не update/restore/clear. Installedhash прежний; два сегодняшних native
+read-only exports совпадают по всем таблицам/settings, CRC/quick_checkOK/FK0.
+Отличия от вчера (прослушивания до подключения и очередь796→6) прямо подтверждены
+владельцем как его действия. Сохранено текущее состояние, не старый snapshot.
+Final private checkers final-preservation-result.json и final-b3-acceptance.json
+PASS; backups/raw/private logs остаются вне Git.
+
+B3 DONE, следующий этап не начат. B4 WAITING_DEVICE/account permission;
+B5/B6/F, commit/push, новая версия/tag/подписи и публикация не выполнялись.
+Issue#16 остаётся OPEN до integration/delivery, старый needs-device-check снимается.

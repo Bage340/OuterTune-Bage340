@@ -16,8 +16,18 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.suspendCancellableCoroutine
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * Fetches YouTube's base player.js and its 8-hex hash.
@@ -35,6 +45,7 @@ object PlayerJsFetcher {
 
     private val client = OkHttpClient.Builder()
         .proxy(YouTube.proxy)
+        .callTimeout(30, TimeUnit.SECONDS)
         .build()
 
     private val mutex = Mutex()
@@ -55,12 +66,13 @@ object PlayerJsFetcher {
      */
     internal suspend fun getPlayerJs(videoId: String, forceRefresh: Boolean = false): PlayerJs? =
         mutex.withLock {
+            currentCoroutineContext().ensureActive()
             if (!forceRefresh) {
                 cached?.let { return PlayerJs(it.first, it.second, fromCache = true) }
             }
             val result = runCatching { fetch(videoId) }.getOrElse {
                 if (it is CancellationException) throw it
-                Log.e(TAG, "Failed to fetch player.js", it)
+                Log.e(TAG, "stage=player_js outcome=failed error=${it.javaClass.simpleName}")
                 null
             }
             if (result != null) {
@@ -73,40 +85,81 @@ object PlayerJsFetcher {
         cached = null
     }
 
+    /** A fallback timestamp belongs only to the player observed for this request/cache entry. */
+    internal suspend fun getSignatureTimestamp(
+        videoId: String,
+        fetchPlayer: suspend (String) -> PlayerJs? = { getPlayerJs(it) },
+        configForHash: (String) -> PlayerCipherConfig? = PlayerCipherConfigStore::get,
+    ): Int? {
+        currentCoroutineContext().ensureActive()
+        val player = fetchPlayer(videoId) ?: return null
+        currentCoroutineContext().ensureActive()
+        return configForHash(player.hash)?.signatureTimestamp
+    }
+
     private suspend fun fetch(videoId: String): Pair<String, String>? = withContext(Dispatchers.IO) {
         val hash = fetchPlayerHash(videoId) ?: run {
-            Log.e(TAG, "Could not resolve player hash for $videoId")
+            Log.e(TAG, "stage=player_hash outcome=unavailable")
             return@withContext null
         }
         val url = "https://www.youtube.com/s/player/$hash/player_ias.vflset/en_US/base.js"
-        Log.d(TAG, "Fetching player.js: $url")
+        currentCoroutineContext().ensureActive()
+        val startedAt = System.nanoTime()
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", YouTubeClient.USER_AGENT_WEB)
             .build()
-        client.newCall(request).execute().use { response ->
+        client.newCall(request).awaitResponse { response ->
             if (!response.isSuccessful) {
                 Log.e(TAG, "player.js fetch failed: HTTP ${response.code}")
-                return@withContext null
+                return@awaitResponse null
             }
-            val code = response.body?.string() ?: return@withContext null
-            Log.d(TAG, "player.js fetched: hash=$hash, ${code.length} chars")
+            val code = response.body?.string() ?: return@awaitResponse null
+            Log.d(TAG, "stage=player_js outcome=fetched elapsedMs=${(System.nanoTime() - startedAt) / 1_000_000}")
             hash to code
         }
     }
 
-    private fun fetchPlayerHash(videoId: String): String? {
+    private suspend fun fetchPlayerHash(videoId: String): String? {
+        currentCoroutineContext().ensureActive()
+        val startedAt = System.nanoTime()
         val request = Request.Builder()
             .url("https://www.youtube.com/embed/$videoId")
             .header("User-Agent", YouTubeClient.USER_AGENT_WEB)
             .build()
-        client.newCall(request).execute().use { response ->
+        return client.newCall(request).awaitResponse { response ->
             if (!response.isSuccessful) {
                 Log.e(TAG, "embed page fetch failed: HTTP ${response.code}")
-                return null
+                return@awaitResponse null
             }
-            val body = response.body?.string() ?: return null
-            return hashRegex.find(body)?.groupValues?.get(1)
+            val body = response.body?.string() ?: return@awaitResponse null
+            val hash = hashRegex.find(body)?.groupValues?.get(1)
+            Log.d(TAG, "stage=player_hash elapsedMs=${(System.nanoTime() - startedAt) / 1_000_000} success=${hash != null}")
+            hash
         }
     }
 }
+
+/** Owns the call and response until the callback completes; cancellation aborts body reads too. */
+internal suspend fun <T> Call.awaitResponse(consume: (Response) -> T): T =
+    suspendCancellableCoroutine { continuation ->
+        continuation.invokeOnCancellation { cancel() }
+        if (!continuation.isActive) return@suspendCancellableCoroutine
+        enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (continuation.isActive) continuation.resumeWithException(e)
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                try {
+                    val value = response.use {
+                        if (!continuation.isActive) return
+                        consume(it)
+                    }
+                    if (continuation.isActive) continuation.resume(value)
+                } catch (e: Exception) {
+                    if (continuation.isActive) continuation.resumeWithException(e)
+                }
+            }
+        })
+    }

@@ -603,6 +603,12 @@
     <string name="playlist_library_empty">เพลย์ลิสต์นี้ไม่มีเพลงให้เพิ่ม</string>
     <string name="playlist_library_failed">ไม่สามารถเพิ่มเพลงในเพลย์ลิสต์ลงในคลังได้</string>
     <string name="playlist_library_in_progress">กำลังเพิ่มเพลงในเพลย์ลิสต์ลงในคลัง…</string>
+    <string name="playlist_add_progress">เพิ่มแล้ว %1$d จาก %2$d เพลง</string>
+    <string name="playlist_add_preparing">กำลังเตรียมเพลง…</string>
+    <string name="playlist_add_reconciling">กำลังตรวจสอบการเปลี่ยนแปลงของเพลย์ลิสต์…</string>
+    <string name="playlist_add_failed">หยุดการเพิ่มแล้ว เพลงที่ยืนยันแล้วจะยังคงอยู่ โปรดตรวจสอบเพลย์ลิสต์ก่อนลองอีกครั้ง</string>
+    <string name="playlist_add_reconciliation_failed">ตรวจสอบเพลย์ลิสต์ไม่ได้ โปรดซิงค์ก่อนเพิ่มเพลงอีกครั้ง</string>
+    <string name="playlist_add_busy">เพลย์ลิสต์นี้กำลังอัปเดตอยู่แล้ว</string>
     <string name="download_parallelism_title">ดาวน์โหลดพร้อมกัน</string>
     <string name="download_parallelism_description">ดาวน์โหลดได้สูงสุด 3 เพลงพร้อมกัน การดาวน์โหลดมากกว่านี้อาจทำให้เกิดข้อผิดพลาดของเครือข่ายเพิ่มขึ้น</string>
     <string name="download_shared_directory_warning">ใช้โฟลเดอร์ดาวน์โหลดแยกกันสำหรับ Stable และ Preview เพื่อไม่ให้ทั้งสองแอปเขียนทับไฟล์เดียวกัน</string>

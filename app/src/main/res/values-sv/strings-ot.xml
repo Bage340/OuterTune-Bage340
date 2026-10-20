@@ -604,6 +604,12 @@
     <string name="playlist_library_empty">Den här spellistan har inga låtar att lägga till.</string>
     <string name="playlist_library_failed">Det gick inte att lägga till låtarna i biblioteket.</string>
     <string name="playlist_library_in_progress">Lägger till låtar från spellistan i biblioteket…</string>
+    <string name="playlist_add_progress">%1$d av %2$d låtar tillagda</string>
+    <string name="playlist_add_preparing">Förbereder låtar…</string>
+    <string name="playlist_add_reconciling">Kontrollerar ändringar i spellistan…</string>
+    <string name="playlist_add_failed">Tilläggningen stoppades. Bekräftade låtar har behållits; kontrollera spellistan innan du försöker igen.</string>
+    <string name="playlist_add_reconciliation_failed">Det gick inte att kontrollera spellistan. Synkronisera den innan du lägger till låtar igen.</string>
+    <string name="playlist_add_busy">Den här spellistan uppdateras redan.</string>
     <string name="download_parallelism_title">Parallella nedladdningar</string>
     <string name="download_parallelism_description">Ladda ned upp till 3 låtar samtidigt. Fler nedladdningar kan öka antalet nätverksfel.</string>
     <string name="download_shared_directory_warning">Använd olika nedladdningsmappar för Stable och Preview så att apparna inte skriver till samma filer.</string>

@@ -283,6 +283,12 @@
     <string name="playlist_library_empty">Tidak ada lagu dalam daftar putar ini untuk ditambahkan.</string>
     <string name="playlist_library_failed">Lagu dari daftar putar tidak dapat ditambahkan ke pustaka.</string>
     <string name="playlist_library_in_progress">Menambahkan lagu dari daftar putar ke pustaka…</string>
+    <string name="playlist_add_progress">%1$d dari %2$d lagu ditambahkan</string>
+    <string name="playlist_add_preparing">Menyiapkan lagu…</string>
+    <string name="playlist_add_reconciling">Memeriksa perubahan playlist…</string>
+    <string name="playlist_add_failed">Penambahan dihentikan. Lagu yang terkonfirmasi tetap disimpan; periksa playlist sebelum mencoba lagi.</string>
+    <string name="playlist_add_reconciliation_failed">Tidak dapat memeriksa playlist. Sinkronkan sebelum menambahkan lagi.</string>
+    <string name="playlist_add_busy">Playlist ini sedang diperbarui.</string>
     <string name="download_parallelism_title">Unduhan paralel</string>
     <string name="download_parallelism_description">Unduh hingga 3 lagu sekaligus. Mengunduh lebih banyak dapat meningkatkan kesalahan jaringan.</string>
     <string name="download_shared_directory_warning">Gunakan folder unduhan yang berbeda untuk Stable dan Preview agar kedua aplikasi tidak menulis ke file yang sama.</string>

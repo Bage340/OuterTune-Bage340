@@ -16,6 +16,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.NonCancellable
 
 /**
  * Deobfuscates a `signatureCipher` stream URL by running the player's own signature function in a
@@ -26,8 +29,14 @@ import kotlinx.coroutines.withContext
  */
 object SignatureCipherManager {
 
+    internal sealed interface NTransformOutcome {
+        data object Absent : NTransformOutcome
+        data class Transformed(val url: String) : NTransformOutcome
+        data object Failed : NTransformOutcome
+    }
+
     private const val TAG = "SignatureCipherManager"
-    private val nParamRegex = Regex("[?&]n=([^&]+)")
+    private val nParamRegex = Regex("[?&]n=([^&#]*)")
 
     private val mutex = Mutex()
     private var webView: CipherWebView? = null
@@ -41,97 +50,150 @@ object SignatureCipherManager {
      * @return the full stream URL with the signature appended, or null on failure
      */
     suspend fun deobfuscateStreamUrl(signatureCipher: String, videoId: String): String? = mutex.withLock {
+        currentCoroutineContext().ensureActive()
         val params = parseQuery(signatureCipher)
         val obfuscatedSig = params["s"]
         val sigParam = params["sp"] ?: "signature"
         val baseUrl = params["url"]
         if (obfuscatedSig == null || baseUrl == null) {
-            Log.e(TAG, "[$videoId] could not parse signatureCipher " +
-                    "(s=${obfuscatedSig != null}, url=${baseUrl != null})")
+            Log.e(TAG, "stage=cipher_parse signaturePresent=${obfuscatedSig != null} urlPresent=${baseUrl != null}")
             return@withLock null
         }
 
-        // Try the cached player.js first (attempt 0). A cached player.js may be stale (the player
-        // rotated while running), so on a cache hit with no config, or on a deobfuscation failure,
-        // drop it and refetch once (attempt 1) before giving up.
-        for (attempt in 0..1) {
-            val forceRefresh = attempt > 0
-            val (playerHash, playerJs, fromCache) = PlayerJsFetcher.getPlayerJs(videoId, forceRefresh) ?: run {
-                Log.e(TAG, "[$videoId] could not fetch player.js")
-                return@withLock null
-            }
+        resolveStreamUrl(baseUrl, obfuscatedSig, sigParam, videoId)
+    }
 
-            val config = PlayerCipherConfigStore.get(playerHash)
+    /** Direct URLs can still carry n and need the same player transform as cipher URLs. */
+    suspend fun transformDirectStreamUrl(url: String, videoId: String): String? {
+        currentCoroutineContext().ensureActive()
+        if (!hasNParam(url)) return url
+        return mutex.withLock { resolveStreamUrl(url, null, "signature", videoId) }
+    }
+
+    internal suspend fun resolveStreamUrl(
+        baseUrl: String,
+        obfuscatedSig: String?,
+        sigParam: String,
+        videoId: String,
+        fetchPlayer: suspend (String, Boolean) -> PlayerJsFetcher.PlayerJs? = PlayerJsFetcher::getPlayerJs,
+        configForHash: (String) -> PlayerCipherConfig? = PlayerCipherConfigStore::get,
+        getCipher: suspend (PlayerJsFetcher.PlayerJs, PlayerCipherConfig) -> CipherFunctions = { player, config ->
+            getOrCreateWebView(player.hash, player.code, config)
+        },
+        reset: suspend () -> Unit = { PlayerJsFetcher.invalidate(); closeWebView() },
+        retire: suspend () -> Unit = { closeWebView() },
+    ): String? {
+        for (attempt in 0..1) {
+            currentCoroutineContext().ensureActive()
+            val forceRefresh = attempt > 0
+            val player = fetchPlayer(videoId, forceRefresh) ?: run {
+                Log.e(TAG, "stage=cipher_player outcome=unavailable")
+                return null
+            }
+            currentCoroutineContext().ensureActive()
+            val config = configForHash(player.hash)
             if (config == null) {
-                if (attempt == 0 && fromCache) {
-                    // The cached player.js may be stale; refetch once in case the current player is
-                    // supported. A freshly fetched player.js is already current, so no retry there.
-                    Log.w(TAG, "[$videoId] no config for cached player $playerHash; refetching once")
-                    PlayerJsFetcher.invalidate()
+                if (attempt == 0 && player.fromCache) {
+                    Log.w(TAG, "stage=cipher_config outcome=unknown_cached_player playerHash=${player.hash} refresh=true")
+                    reset()
                     continue
                 }
-                Log.w(TAG, "[$videoId] no cipher config for player $playerHash " +
-                        "(${PlayerCipherConfigStore.knownHashes().size} known players)")
-                return@withLock null
+                Log.w(TAG, "stage=cipher_config outcome=unknown_player playerHash=${player.hash}")
+                return null
             }
-
+            val startedAt = System.nanoTime()
             val finalUrl = try {
-                val cipher = getOrCreateWebView(playerHash, playerJs, config)
-                val deobfuscatedSig = cipher.deobfuscateSignature(obfuscatedSig)
-                val urlWithN = transformNParam(baseUrl, cipher, videoId)
-                val separator = if ("?" in urlWithN) "&" else "?"
-                "$urlWithN$separator$sigParam=${Uri.encode(deobfuscatedSig)}"
+                val cipher = getCipher(player, config)
+                val deobfuscatedSig = obfuscatedSig?.let { cipher.deobfuscateSignature(it) }
+                if (deobfuscatedSig != null && deobfuscatedSig.isBlank()) {
+                    throw CipherException("empty signature result")
+                }
+                val urlWithN = transformNParam(baseUrl, videoId, cipher::transformNParam)
+                    ?: throw CipherException("n transform failed")
+                if (deobfuscatedSig == null) urlWithN else {
+                    val separator = if ("?" in urlWithN) "&" else "?"
+                    "$urlWithN$separator${Uri.encode(sigParam)}=${Uri.encode(deobfuscatedSig)}"
+                }
             } catch (e: CancellationException) {
+                // A cancelled window must not deliver a late callback to the next resolution.
+                withContext(NonCancellable) { closeWebView() }
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "[$videoId] cipher deobfuscation failed (forceRefresh=$forceRefresh)", e)
+                Log.w(TAG, "stage=cipher outcome=failed refresh=$forceRefresh error=${e.javaClass.simpleName}")
                 null
             }
-
+            Log.d(TAG, "stage=cipher elapsedMs=${(System.nanoTime() - startedAt) / 1_000_000} " +
+                "success=${finalUrl != null} refresh=$forceRefresh signatureRequired=${obfuscatedSig != null}")
             if (finalUrl != null) {
-                Log.i(TAG, "[$videoId] stream url built via WebView (player $playerHash)")
-                return@withLock finalUrl
+                return finalUrl
             }
+            // Retire failed windows even after the final attempt; keep the freshly fetched JS.
+            withContext(NonCancellable) {
+                if (attempt == 0) reset() else retire()
+            }
+            currentCoroutineContext().ensureActive()
             if (attempt > 0) break
-
-            // Deobfuscation failed; drop the cached code and the WebView so attempt 1 retries with a
-            // fresh player.js and a rebuilt WebView.
-            Log.w(TAG, "[$videoId] retrying with a refreshed player.js")
-            PlayerJsFetcher.invalidate()
-            closeWebView()
         }
-        null
+        return null
     }
 
     /**
      * Transforms the `n` throttling parameter in [url] using the player's n-transform.
      *
-     * @return [url] with the transformed n, or the original [url] if there is no n or the transform
-     *   fails
+     * @return [url] if n is absent, the transformed URL on success, or null on failure.
      */
-    private suspend fun transformNParam(url: String, cipher: CipherWebView, videoId: String): String {
-        val match = nParamRegex.find(url) ?: return url
+    internal suspend fun transformNParam(
+        url: String,
+        videoId: String,
+        transform: suspend (String) -> String,
+    ): String? = when (val outcome = transformNParamOutcome(url, transform)) {
+        NTransformOutcome.Absent -> url
+        is NTransformOutcome.Transformed -> outcome.url
+        NTransformOutcome.Failed -> null
+    }
+
+    private suspend fun transformNParamOutcome(
+        url: String,
+        transform: suspend (String) -> String,
+    ): NTransformOutcome {
+        currentCoroutineContext().ensureActive()
+        val match = nParamRegex.find(url) ?: return NTransformOutcome.Absent
         val encoded = match.groupValues[1]
         val original = Uri.decode(encoded)
+        if (original.isEmpty() || nParamRegex.findAll(url).count() != 1) return NTransformOutcome.Failed
         return try {
-            val transformed = cipher.transformNParam(original)
-            if (transformed.isEmpty() || transformed == original) {
-                Log.w(TAG, "[$videoId] n parameter unchanged after transform")
-                url
+            val transformed = transform(original)
+            if (!isValidNTransform(original, transformed)) {
+                Log.w(TAG, "stage=n_transform outcome=failed")
+                NTransformOutcome.Failed
             } else {
                 val leadChar = url[match.range.first]
                 val prefix = url.substring(0, match.range.first)
                 val suffix = url.substring(match.range.last + 1)
-                Log.i(TAG, "[$videoId] n parameter transformed")
-                "$prefix${leadChar}n=${Uri.encode(transformed)}$suffix"
+                Log.d(TAG, "stage=n_transform outcome=transformed")
+                NTransformOutcome.Transformed("$prefix${leadChar}n=${Uri.encode(transformed)}$suffix")
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e(TAG, "[$videoId] n transform failed", e)
-            url
+            Log.w(TAG, "stage=n_transform outcome=failed error=${e.javaClass.simpleName}")
+            NTransformOutcome.Failed
         }
     }
+
+    internal fun hasNParam(url: String): Boolean = nParamRegex.containsMatchIn(url)
+
+    internal fun hasValidNTransform(originalUrl: String?, transformedUrl: String): Boolean {
+        val source = originalUrl ?: return true
+        val originalMatch = nParamRegex.find(source) ?: return true
+        if (nParamRegex.findAll(source).count() != 1 || nParamRegex.findAll(transformedUrl).count() != 1) return false
+        val transformedMatch = nParamRegex.find(transformedUrl) ?: return false
+        return isValidNTransform(Uri.decode(originalMatch.groupValues[1]), Uri.decode(transformedMatch.groupValues[1]))
+    }
+
+    private fun isValidNTransform(original: String, transformed: String): Boolean =
+        original.isNotEmpty() && transformed.isNotEmpty() && transformed != original &&
+            !transformed.startsWith("enhanced_except_")
 
     private suspend fun getOrCreateWebView(
         playerHash: String,

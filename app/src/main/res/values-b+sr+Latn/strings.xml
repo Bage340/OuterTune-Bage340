@@ -293,6 +293,12 @@
     <string name="playlist_library_empty">Na ovoj plejlisti nema pesama za dodavanje.</string>
     <string name="playlist_library_failed">Nije moguće dodati pesme sa plejliste u biblioteku.</string>
     <string name="playlist_library_in_progress">Dodavanje pesama sa plejliste u biblioteku…</string>
+    <string name="playlist_add_progress">Dodato je %1$d od %2$d pesama</string>
+    <string name="playlist_add_preparing">Priprema pesama…</string>
+    <string name="playlist_add_reconciling">Provera promena plejliste…</string>
+    <string name="playlist_add_failed">Dodavanje je zaustavljeno. Potvrđene pesme su sačuvane; proverite plejlistu pre ponovnog pokušaja.</string>
+    <string name="playlist_add_reconciliation_failed">Nije moguće proveriti plejlistu. Sinhronizujte je pre ponovnog dodavanja.</string>
+    <string name="playlist_add_busy">Ova plejlista se već ažurira.</string>
     <string name="download_parallelism_title">Paralelna preuzimanja</string>
     <string name="download_parallelism_description">Preuzmite do 3 pjesme istovremeno. Više preuzimanja može povećati broj mrežnih grešaka.</string>
     <string name="download_shared_directory_warning">Koristite različite foldere za preuzimanje za stabilnu i probnu verziju kako biste spriječili da obje aplikacije upisuju iste datoteke.</string>

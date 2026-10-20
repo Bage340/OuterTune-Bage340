@@ -587,4 +587,10 @@
     <string name="playlist_library_empty">Na tem seznamu ni skladb za dodajanje.</string>
     <string name="playlist_library_failed">Skladb s seznama ni bilo mogoče dodati v knjižnico.</string>
     <string name="playlist_library_in_progress">Dodajanje skladb s seznama v knjižnico…</string>
+    <string name="playlist_add_progress">Dodanih %1$d od %2$d skladb</string>
+    <string name="playlist_add_preparing">Pripravljanje skladb…</string>
+    <string name="playlist_add_reconciling">Preverjanje sprememb seznama predvajanja…</string>
+    <string name="playlist_add_failed">Dodajanje je bilo ustavljeno. Potrjene skladbe so bile ohranjene; pred ponovnim poskusom preverite seznam predvajanja.</string>
+    <string name="playlist_add_reconciliation_failed">Seznama predvajanja ni bilo mogoče preveriti. Pred ponovnim dodajanjem ga sinhronizirajte.</string>
+    <string name="playlist_add_busy">Ta seznam predvajanja se že posodablja.</string>
 </resources>

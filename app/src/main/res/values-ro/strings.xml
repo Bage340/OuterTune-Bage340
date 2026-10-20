@@ -293,6 +293,12 @@
     <string name="playlist_library_empty">Această listă nu are melodii de adăugat.</string>
     <string name="playlist_library_failed">Melodiile din listă nu au putut fi adăugate în bibliotecă.</string>
     <string name="playlist_library_in_progress">Se adaugă melodiile din listă în bibliotecă…</string>
+    <string name="playlist_add_progress">S-au adăugat %1$d din %2$d melodii</string>
+    <string name="playlist_add_preparing">Se pregătesc melodiile…</string>
+    <string name="playlist_add_reconciling">Se verifică modificările listei de redare…</string>
+    <string name="playlist_add_failed">Adăugarea s-a oprit. Melodiile confirmate au fost păstrate; verificați lista înainte de a încerca din nou.</string>
+    <string name="playlist_add_reconciliation_failed">Lista de redare nu a putut fi verificată. Sincronizați-o înainte de a adăuga din nou melodii.</string>
+    <string name="playlist_add_busy">Această listă de redare este deja în curs de actualizare.</string>
     <string name="download_parallelism_title">Descărcări simultane</string>
     <string name="download_parallelism_description">Descarcă până la 3 melodii simultan. Mai multe descărcări pot crește numărul erorilor de rețea.</string>
     <string name="download_shared_directory_warning">Folosește dosare de descărcare diferite pentru versiunile Stable și Preview, ca aplicațiile să nu scrie în aceleași fișiere.</string>

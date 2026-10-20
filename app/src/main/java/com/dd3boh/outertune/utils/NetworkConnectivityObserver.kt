@@ -12,7 +12,6 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
-import android.net.NetworkRequest
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 
@@ -23,21 +22,32 @@ class NetworkConnectivityObserver(context: Context) {
     private val _networkStatus = Channel<Boolean>(Channel.CONFLATED)
     val networkStatus = _networkStatus.receiveAsFlow()
 
+    private var currentNetwork: Network? = connectivityManager.activeNetwork
+
+    private fun hasInternet(capabilities: NetworkCapabilities?): Boolean =
+        capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
-            _networkStatus.trySend(true)
+            currentNetwork = network
+            // Read capabilities from their callback; querying them here can return stale data.
+        }
+
+        override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+            if (network == currentNetwork) _networkStatus.trySend(hasInternet(capabilities))
         }
 
         override fun onLost(network: Network) {
-            _networkStatus.trySend(false)
+            if (network == currentNetwork) {
+                currentNetwork = null
+                _networkStatus.trySend(false)
+            }
         }
     }
 
     init {
-        val request = NetworkRequest.Builder()
-            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            .build()
-        connectivityManager.registerNetworkCallback(request, networkCallback)
+        _networkStatus.trySend(hasInternet(currentNetwork?.let(connectivityManager::getNetworkCapabilities)))
+        connectivityManager.registerDefaultNetworkCallback(networkCallback)
     }
 
     fun unregister() {

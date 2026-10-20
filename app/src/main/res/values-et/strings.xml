@@ -284,6 +284,12 @@
     <string name="playlist_library_empty">Selles esitusloendis pole lisatavaid lugusid.</string>
     <string name="playlist_library_failed">Esitusloendi lugusid ei õnnestunud kogusse lisada.</string>
     <string name="playlist_library_in_progress">Esitusloendi lugude lisamine kogusse…</string>
+    <string name="playlist_add_progress">Lisatud %1$d lugu %2$d loost</string>
+    <string name="playlist_add_preparing">Lugude ettevalmistamine…</string>
+    <string name="playlist_add_reconciling">Esitusloendi muudatuste kontrollimine…</string>
+    <string name="playlist_add_failed">Lisamine peatati. Kinnitatud lood säilitati; kontrolli esitusloendit enne uuesti proovimist.</string>
+    <string name="playlist_add_reconciliation_failed">Esitusloendit ei saanud kontrollida. Sünkrooni see enne lugude uuesti lisamist.</string>
+    <string name="playlist_add_busy">Seda esitusloendit juba uuendatakse.</string>
     <string name="download_parallelism_title">Paralleelsed allalaadimised</string>
     <string name="download_parallelism_description">Laadi korraga alla kuni 3 lugu. Rohkem allalaadimisi võib suurendada võrguvigu.</string>
     <string name="download_shared_directory_warning">Kasuta stabiilse ja eelvaateversiooni jaoks eri allalaadimiskaustu, et mõlemad rakendused ei kirjutaks samadesse failidesse.</string>

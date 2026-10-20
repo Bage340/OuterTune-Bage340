@@ -302,6 +302,12 @@
     <string name="playlist_library_empty">V tomto zozname nie sú skladby na pridanie.</string>
     <string name="playlist_library_failed">Skladby zo zoznamu sa nepodarilo pridať do knižnice.</string>
     <string name="playlist_library_in_progress">Pridávanie skladieb zo zoznamu do knižnice…</string>
+    <string name="playlist_add_progress">Pridané %1$d z %2$d skladieb</string>
+    <string name="playlist_add_preparing">Príprava skladieb…</string>
+    <string name="playlist_add_reconciling">Kontrola zmien playlistu…</string>
+    <string name="playlist_add_failed">Pridávanie sa zastavilo. Potvrdené skladby boli zachované; pred ďalším pokusom skontrolujte playlist.</string>
+    <string name="playlist_add_reconciliation_failed">Playlist sa nepodarilo skontrolovať. Pred ďalším pridávaním ho synchronizujte.</string>
+    <string name="playlist_add_busy">Tento playlist sa už aktualizuje.</string>
     <string name="download_parallelism_title">Paralelné sťahovanie</string>
     <string name="download_parallelism_description">Sťahujte až 3 skladby naraz. Viac skladieb môže zvýšiť počet chýb siete.</string>
     <string name="download_shared_directory_warning">Pre stabilnú a preview verziu používajte rôzne priečinky sťahovania, aby obe aplikácie nezapisovali do rovnakých súborov.</string>

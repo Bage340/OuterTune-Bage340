@@ -283,6 +283,12 @@
     <string name="playlist_library_empty">Danh sách phát này không có bài hát để thêm.</string>
     <string name="playlist_library_failed">Không thể thêm các bài hát trong danh sách phát vào thư viện.</string>
     <string name="playlist_library_in_progress">Đang thêm các bài hát trong danh sách phát vào thư viện…</string>
+    <string name="playlist_add_progress">Đã thêm %1$d trong tổng số %2$d bài hát</string>
+    <string name="playlist_add_preparing">Đang chuẩn bị bài hát…</string>
+    <string name="playlist_add_reconciling">Đang kiểm tra thay đổi trong danh sách phát…</string>
+    <string name="playlist_add_failed">Đã dừng thêm bài hát. Các bài hát đã xác nhận được giữ lại; hãy kiểm tra danh sách phát trước khi thử lại.</string>
+    <string name="playlist_add_reconciliation_failed">Không thể kiểm tra danh sách phát. Hãy đồng bộ trước khi thêm lại.</string>
+    <string name="playlist_add_busy">Danh sách phát này đang được cập nhật.</string>
     <string name="download_parallelism_title">Tải xuống song song</string>
     <string name="download_parallelism_description">Tải xuống tối đa 3 bài hát cùng lúc. Tải nhiều hơn có thể làm tăng lỗi mạng.</string>
     <string name="download_shared_directory_warning">Dùng thư mục tải xuống riêng cho Stable và Preview để hai ứng dụng không ghi vào cùng một tệp.</string>

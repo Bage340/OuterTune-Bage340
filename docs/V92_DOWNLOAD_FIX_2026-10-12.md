@@ -1,4 +1,18 @@
+> **Архив / историческое свидетельство.** Этот документ описывает свою дату
+> и исходники; он не задаёт нынешнюю очередь, разрешение на телефон/публикацию или
+> подтверждённую готовность нового кандидата. Актуальные общие правила:
+> [ENGINEERING](ENGINEERING.md); состояние и последовательность:
+> [WORK_PLAN](WORK_PLAN.md). Старые Stable/Core+Full gates и параллельные планы
+> заменены текущими решениями. Полезные проверки/доказательства ниже сохранены.
+
 # v92 download failure investigation — 2026-10-12
+
+This records the first, partial candidate. The owner subsequently reported slow
+and still-failing tracks, withdrew Stable publication, and requested a dual-identity
+Preview pair. The October 13 network repair is tracked in
+[живом плане](WORK_PLAN.md). The earlier
+Core/Full phone acceptance plan below is historical and has been superseded;
+do not treat a successful first download as full acceptance of the later source.
 
 The installed signed Stable Core scanner repair was reproduced failing to download a remote song on the Poco X3 Pro / Android 13. The user reports the same failure on all tracks. No database reset, uninstall, route change, or signing/version change is part of this repair.
 

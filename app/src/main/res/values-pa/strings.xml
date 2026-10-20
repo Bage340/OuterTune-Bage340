@@ -234,6 +234,12 @@
     <string name="playlist_library_empty">ਇਸ ਪਲੇਲਿਸਟ ਵਿੱਚ ਸ਼ਾਮਲ ਕਰਨ ਲਈ ਕੋਈ ਗੀਤ ਨਹੀਂ ਹੈ।</string>
     <string name="playlist_library_failed">ਪਲੇਲਿਸਟ ਦੇ ਗੀਤ ਲਾਇਬ੍ਰੇਰੀ ਵਿੱਚ ਸ਼ਾਮਲ ਨਹੀਂ ਹੋ ਸਕੇ।</string>
     <string name="playlist_library_in_progress">ਪਲੇਲਿਸਟ ਦੇ ਗੀਤ ਲਾਇਬ੍ਰੇਰੀ ਵਿੱਚ ਸ਼ਾਮਲ ਕੀਤੇ ਜਾ ਰਹੇ ਹਨ…</string>
+    <string name="playlist_add_progress">%2$d ਵਿੱਚੋਂ %1$d ਗੀਤ ਜੋੜੇ ਗਏ</string>
+    <string name="playlist_add_preparing">ਗੀਤ ਤਿਆਰ ਕੀਤੇ ਜਾ ਰਹੇ ਹਨ…</string>
+    <string name="playlist_add_reconciling">ਪਲੇਲਿਸਟ ਦੀਆਂ ਤਬਦੀਲੀਆਂ ਦੀ ਜਾਂਚ ਕੀਤੀ ਜਾ ਰਹੀ ਹੈ…</string>
+    <string name="playlist_add_failed">ਜੋੜਨਾ ਰੋਕ ਦਿੱਤਾ ਗਿਆ। ਪੁਸ਼ਟੀ ਕੀਤੇ ਗੀਤ ਰੱਖੇ ਗਏ ਹਨ; ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਪਲੇਲਿਸਟ ਦੀ ਜਾਂਚ ਕਰੋ।</string>
+    <string name="playlist_add_reconciliation_failed">ਪਲੇਲਿਸਟ ਦੀ ਜਾਂਚ ਨਹੀਂ ਹੋ ਸਕੀ। ਦੁਬਾਰਾ ਜੋੜਨ ਤੋਂ ਪਹਿਲਾਂ ਇਸਨੂੰ ਸਿੰਕ ਕਰੋ।</string>
+    <string name="playlist_add_busy">ਇਹ ਪਲੇਲਿਸਟ ਪਹਿਲਾਂ ਹੀ ਅੱਪਡੇਟ ਹੋ ਰਹੀ ਹੈ।</string>
     <string name="download_parallelism_title">ਇੱਕੋ ਸਮੇਂ ਡਾਊਨਲੋਡ</string>
     <string name="download_parallelism_description">ਇੱਕ ਵਾਰ ਵਿੱਚ ਵੱਧ ਤੋਂ ਵੱਧ 3 ਗਾਣੇ ਡਾਊਨਲੋਡ ਕਰੋ। ਹੋਰ ਡਾਊਨਲੋਡ ਕਰਨ ਨਾਲ ਨੈੱਟਵਰਕ ਦੀਆਂ ਗੜਬੜਾਂ ਵਧ ਸਕਦੀਆਂ ਹਨ।</string>
     <string name="download_shared_directory_warning">Stable ਅਤੇ Preview ਲਈ ਵੱਖਰੇ ਡਾਊਨਲੋਡ ਫੋਲਡਰ ਵਰਤੋ, ਤਾਂ ਜੋ ਦੋਵੇਂ ਐਪਾਂ ਇੱਕੋ ਫ਼ਾਈਲਾਂ ਵਿੱਚ ਨਾ ਲਿਖਣ।</string>

@@ -14,6 +14,9 @@ private const val MIME_KEY = "custom_outertune_stream_mime"
 private const val LENGTH_KEY = "custom_outertune_stream_length"
 private val representationLocks = ConcurrentHashMap<String, Any>()
 
+internal fun pinnedStreamContentLength(cache: Cache, mediaId: String): Long =
+    cache.getContentMetadata(mediaId).get(LENGTH_KEY, -1L)
+
 internal fun <T> withStreamRepresentationLock(mediaId: String, block: () -> T): T =
     synchronized(representationLocks.getOrPut(mediaId) { Any() }, block)
 
@@ -70,6 +73,7 @@ internal fun pinStreamRepresentation(
     caches: List<Cache>,
     representation: CachedStreamRepresentation,
     legacyFormat: FormatEntity? = null,
+    recordContentLength: Boolean = false,
 ) {
     val previous = cachedStreamRepresentation(mediaId, caches, legacyFormat)
     if (previous != null && !compatibleStreamRepresentations(previous, representation)) {
@@ -89,5 +93,6 @@ internal fun pinStreamRepresentation(
         .set(ITAG_KEY, pin.itag.toLong())
         .set(MIME_KEY, canonicalStreamMimeType(pin.mimeType))
         .set(LENGTH_KEY, pin.contentLength ?: -1L)
+    if (recordContentLength) pin.contentLength?.let { ContentMetadataMutations.setContentLength(mutations, it) }
     caches.forEach { it.applyContentMetadataMutations(mediaId, mutations) }
 }

@@ -284,6 +284,12 @@
     <string name="playlist_library_empty">Diese Playlist enthält keine Titel zum Hinzufügen.</string>
     <string name="playlist_library_failed">Die Titel der Playlist konnten nicht zur Bibliothek hinzugefügt werden.</string>
     <string name="playlist_library_in_progress">Titel der Playlist werden zur Bibliothek hinzugefügt…</string>
+    <string name="playlist_add_progress">%1$d von %2$d Titeln hinzugefügt</string>
+    <string name="playlist_add_preparing">Titel werden vorbereitet…</string>
+    <string name="playlist_add_reconciling">Änderungen an der Playlist werden geprüft…</string>
+    <string name="playlist_add_failed">Hinzufügen gestoppt. Bestätigte Titel wurden beibehalten; prüfe die Playlist, bevor du es erneut versuchst.</string>
+    <string name="playlist_add_reconciliation_failed">Die Playlist konnte nicht geprüft werden. Synchronisiere sie, bevor du erneut Titel hinzufügst.</string>
+    <string name="playlist_add_busy">Diese Playlist wird bereits aktualisiert.</string>
     <string name="download_parallelism_title">Parallele Downloads</string>
     <string name="download_parallelism_description">Lade bis zu 3 Songs gleichzeitig herunter. Bei mehr Downloads können Netzwerkfehler zunehmen.</string>
     <string name="download_shared_directory_warning">Verwende für Stable und Preview unterschiedliche Downloadordner, damit beide Apps nicht in dieselben Dateien schreiben.</string>

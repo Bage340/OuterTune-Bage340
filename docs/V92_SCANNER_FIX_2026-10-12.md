@@ -1,3 +1,10 @@
+> **Архив / историческое свидетельство.** Этот документ описывает свою дату
+> и исходники; он не задаёт нынешнюю очередь, разрешение на телефон/публикацию или
+> подтверждённую готовность нового кандидата. Актуальные общие правила:
+> [ENGINEERING](ENGINEERING.md); состояние и последовательность:
+> [WORK_PLAN](WORK_PLAN.md). Старые Stable/Core+Full gates и параллельные планы
+> заменены текущими решениями. Полезные проверки/доказательства ниже сохранены.
+
 # Stable v92 scanner repair
 
 APK source: `d38a7f35f3bfd26eb5cb82f7ea1a9f67bf67b424`. The owner authorized replacement of the existing Stable Core/Full assets without changing revision, historical tag, package or signing key. Phone checks below ran on October 11; publication completion was resumed October 12.

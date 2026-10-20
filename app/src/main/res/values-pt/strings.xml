@@ -293,6 +293,12 @@
     <string name="playlist_library_empty">Esta lista não tem músicas para adicionar.</string>
     <string name="playlist_library_failed">Não foi possível adicionar as músicas da lista à biblioteca.</string>
     <string name="playlist_library_in_progress">A adicionar as músicas da lista à biblioteca…</string>
+    <string name="playlist_add_progress">Adicionadas %1$d de %2$d músicas</string>
+    <string name="playlist_add_preparing">A preparar músicas…</string>
+    <string name="playlist_add_reconciling">A verificar alterações na lista de reprodução…</string>
+    <string name="playlist_add_failed">A adição foi interrompida. As músicas confirmadas foram mantidas; verifique a lista antes de tentar novamente.</string>
+    <string name="playlist_add_reconciliation_failed">Não foi possível verificar a lista de reprodução. Sincronize-a antes de voltar a adicionar músicas.</string>
+    <string name="playlist_add_busy">Esta lista de reprodução já está a ser atualizada.</string>
     <string name="download_parallelism_title">Transferências paralelas</string>
     <string name="download_parallelism_description">Transfira até 3 músicas ao mesmo tempo. Mais transferências podem aumentar os erros de rede.</string>
     <string name="download_shared_directory_warning">Use pastas de transferência diferentes para as versões estável e de pré-visualização para evitar que ambas as aplicações escrevam nos mesmos ficheiros.</string>

@@ -293,6 +293,12 @@
     <string name="playlist_library_empty">אין בפלייליסט הזה שירים להוספה.</string>
     <string name="playlist_library_failed">לא ניתן להוסיף את שירי הפלייליסט לספרייה.</string>
     <string name="playlist_library_in_progress">שירי הפלייליסט מתווספים לספרייה…</string>
+    <string name="playlist_add_progress">נוספו %1$d מתוך %2$d שירים</string>
+    <string name="playlist_add_preparing">השירים בהכנה…</string>
+    <string name="playlist_add_reconciling">בודק שינויים ברשימת ההשמעה…</string>
+    <string name="playlist_add_failed">ההוספה נעצרה. השירים שאושרו נשמרו; יש לבדוק את רשימת ההשמעה לפני ניסיון נוסף.</string>
+    <string name="playlist_add_reconciliation_failed">לא ניתן היה לבדוק את רשימת ההשמעה. יש לסנכרן אותה לפני הוספה נוספת.</string>
+    <string name="playlist_add_busy">רשימת ההשמעה הזו כבר מתעדכנת.</string>
     <string name="download_parallelism_title">הורדות במקביל</string>
     <string name="download_parallelism_description">אפשר להוריד עד 3 שירים בו-זמנית. הורדה של יותר שירים עלולה להגדיל את מספר שגיאות הרשת.</string>
     <string name="download_shared_directory_warning">יש להשתמש בתיקיות הורדה נפרדות לגרסאות היציבה והתצוגה המקדימה כדי ששתי האפליקציות לא יכתבו לאותם קבצים.</string>

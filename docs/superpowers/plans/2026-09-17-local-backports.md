@@ -1,3 +1,10 @@
+> **Архив / историческое свидетельство.** Этот документ описывает свою дату
+> и исходники; он не задаёт нынешнюю очередь, разрешение на телефон/публикацию или
+> подтверждённую готовность нового кандидата. Актуальные общие правила:
+> [ENGINEERING](../../ENGINEERING.md); состояние и последовательность:
+> [WORK_PLAN](../../WORK_PLAN.md). Старые Stable/Core+Full gates и параллельные планы
+> заменены текущими решениями. Полезные проверки/доказательства ниже сохранены.
+
 # OuterTune 0.11.1 selected backports implementation plan
 
 **Goal:** Deliver a signed test APK preserving YTM and revision 91 while selectively adapting official local improvements.

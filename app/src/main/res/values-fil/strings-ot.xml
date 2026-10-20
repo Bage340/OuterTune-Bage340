@@ -595,4 +595,10 @@
     <string name="playlist_library_empty">Walang kantang maidaragdag mula sa playlist na ito.</string>
     <string name="playlist_library_failed">Hindi maidagdag sa library ang mga kanta sa playlist.</string>
     <string name="playlist_library_in_progress">Idinaragdag sa library ang mga kanta sa playlist…</string>
+    <string name="playlist_add_progress">Naidagdag ang %1$d sa %2$d kanta</string>
+    <string name="playlist_add_preparing">Inihahanda ang mga kanta…</string>
+    <string name="playlist_add_reconciling">Sinusuri ang mga pagbabago sa playlist…</string>
+    <string name="playlist_add_failed">Nahinto ang pagdaragdag. Napanatili ang mga nakumpirmang kanta; suriin ang playlist bago subukan muli.</string>
+    <string name="playlist_add_reconciliation_failed">Hindi masuri ang playlist. I-sync ito bago magdagdag muli.</string>
+    <string name="playlist_add_busy">Kasalukuyan nang ina-update ang playlist na ito.</string>
 </resources>

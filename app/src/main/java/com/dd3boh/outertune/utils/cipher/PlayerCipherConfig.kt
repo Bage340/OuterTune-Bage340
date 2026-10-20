@@ -25,6 +25,7 @@ data class PlayerCipherConfig(
     val sigFuncName: String,
     val sigConstantArgs: List<Int>,
     val nClass: String,
+    val signatureTimestamp: Int? = null,
 )
 
 /**
@@ -86,6 +87,11 @@ object PlayerCipherConfigStore {
         val constants = args.dropLast(1).map { it.toIntOrNull() ?: return null }
         if (constants.isEmpty()) return null
 
-        return PlayerCipherConfig(funcName, constants, nClass)
+        val timestamp = when (val value = entry.opt("sts")) {
+            is Int -> value.takeIf { it > 0 }
+            is Long -> value.takeIf { it in 1..Int.MAX_VALUE.toLong() }?.toInt()
+            else -> null
+        }
+        return PlayerCipherConfig(funcName, constants, nClass, timestamp)
     }
 }

@@ -281,6 +281,12 @@
     <string name="playlist_library_empty">Denne spillelisten har ingen sanger å legge til.</string>
     <string name="playlist_library_failed">Kunne ikke legge sangene fra spillelisten til i biblioteket.</string>
     <string name="playlist_library_in_progress">Legger sangene fra spillelisten til i biblioteket…</string>
+    <string name="playlist_add_progress">Lagt til %1$d av %2$d sanger</string>
+    <string name="playlist_add_preparing">Forbereder sanger…</string>
+    <string name="playlist_add_reconciling">Kontrollerer endringer i spillelisten…</string>
+    <string name="playlist_add_failed">Tilleggingen ble stoppet. Bekreftede sanger er beholdt; kontroller spillelisten før du prøver igjen.</string>
+    <string name="playlist_add_reconciliation_failed">Kunne ikke kontrollere spillelisten. Synkroniser den før du legger til sanger igjen.</string>
+    <string name="playlist_add_busy">Denne spillelisten oppdateres allerede.</string>
     <string name="download_parallelism_title">Parallelle nedlastinger</string>
     <string name="download_parallelism_description">Last ned opptil 3 sanger samtidig. Flere nedlastinger kan føre til flere nettverksfeil.</string>
     <string name="download_shared_directory_warning">Bruk ulike nedlastingsmapper for Stable og Preview, slik at appene ikke skriver til de samme filene.</string>

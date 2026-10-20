@@ -316,4 +316,10 @@
     <string name="transfer_exported">Экспорт завершён</string>
     <string name="transfer_imported">Импортировано новых треков: %1$d; записей плейлистов: %2$d</string>
     <string name="transfer_failed">Не удалось выполнить перенос</string>
+    <string name="playlist_add_progress">Добавлено треков: %1$d из %2$d</string>
+    <string name="playlist_add_preparing">Подготовка треков…</string>
+    <string name="playlist_add_reconciling">Проверка изменений плейлиста…</string>
+    <string name="playlist_add_failed">Добавление остановлено. Подтверждённые треки сохранены; проверьте плейлист перед повторной попыткой.</string>
+    <string name="playlist_add_reconciliation_failed">Не удалось проверить плейлист. Синхронизируйте его перед новым добавлением.</string>
+    <string name="playlist_add_busy">Этот плейлист уже обновляется.</string>
 </resources>

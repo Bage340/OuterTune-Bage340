@@ -603,6 +603,12 @@
     <string name="playlist_library_empty">ئەم لیستە گۆرانیی بۆ زیادکردن نییە.</string>
     <string name="playlist_library_failed">نەتوانرا گۆرانییەکانی لیستەکە زیاد بکرێن بۆ کتێبخانە.</string>
     <string name="playlist_library_in_progress">زیادکردنی گۆرانییەکانی لیستەکە بۆ کتێبخانە…</string>
+    <string name="playlist_add_progress">%1$d لە %2$d گۆرانی زیاد کرا</string>
+    <string name="playlist_add_preparing">ئامادەکردنی گۆرانییەکان…</string>
+    <string name="playlist_add_reconciling">پشکنینی گۆڕانکارییەکانی لیستی گۆرانی…</string>
+    <string name="playlist_add_failed">زیادکردن وەستا. گۆرانییە پشتڕاستکراوەکان هێڵدراونەتەوە؛ پێش هەوڵدانەوە لیستەکە بپشکنە.</string>
+    <string name="playlist_add_reconciliation_failed">لیستی گۆرانی نەپشکنرا. پێش زیادکردنەوە، هاوکاتی بکە.</string>
+    <string name="playlist_add_busy">ئەم لیستی گۆرانییە ئێستا نوێ دەکرێتەوە.</string>
     <string name="download_parallelism_title">دانلۆدکردنی هاوتەریب</string>
     <string name="download_parallelism_description">تا ٣ گۆرانی لە یەک کاتدا دابەزێنە. دابەزاندنی زیاتر ڕەنگە هەڵەکانی تۆڕ زیاد بکات.</string>
     <string name="download_shared_directory_warning">بۆ وەشانی جێگیر و پێشبینین فۆڵدەری جیاوازی دابەزاندن بەکاربهێنە، تاکو هەردوو ئەپەکە لەسەر هەمان فایلەکان نەنووسن.</string>

@@ -604,6 +604,12 @@
     <string name="playlist_library_empty">Bu pleylistdə əlavə ediləcək mahnı yoxdur.</string>
     <string name="playlist_library_failed">Pleylist mahnılarını kitabxanaya əlavə etmək mümkün olmadı.</string>
     <string name="playlist_library_in_progress">Pleylist mahnıları kitabxanaya əlavə edilir…</string>
+    <string name="playlist_add_progress">%2$d mahnıdan %1$d mahnı əlavə edildi</string>
+    <string name="playlist_add_preparing">Mahnılar hazırlanır…</string>
+    <string name="playlist_add_reconciling">Pleylist dəyişiklikləri yoxlanılır…</string>
+    <string name="playlist_add_failed">Əlavəetmə dayandırıldı. Təsdiqlənmiş mahnılar saxlanıldı; yenidən cəhd etməzdən əvvəl pleylisti yoxlayın.</string>
+    <string name="playlist_add_reconciliation_failed">Pleylisti yoxlamaq mümkün olmadı. Yenidən əlavə etməzdən əvvəl onu sinxronlaşdırın.</string>
+    <string name="playlist_add_busy">Bu pleylist artıq yenilənir.</string>
     <string name="download_parallelism_title">Paralel endirmələr</string>
     <string name="download_parallelism_description">Eyni anda 3 mahnıyadək endirin. Daha çox endirmək şəbəkə xətalarını artıra bilər.</string>
     <string name="download_shared_directory_warning">Hər iki tətbiqin eyni fayllara yazmaması üçün Stable və Preview versiyaları üçün fərqli endirmə qovluqları seçin.</string>

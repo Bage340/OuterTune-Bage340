@@ -283,6 +283,12 @@
     <string name="playlist_library_empty">此播放列表中没有可添加的歌曲。</string>
     <string name="playlist_library_failed">无法将播放列表中的歌曲添加到媒体库。</string>
     <string name="playlist_library_in_progress">正在将播放列表中的歌曲添加到媒体库…</string>
+    <string name="playlist_add_progress">已添加 %1$d 首，共 %2$d 首歌曲</string>
+    <string name="playlist_add_preparing">正在准备歌曲…</string>
+    <string name="playlist_add_reconciling">正在检查播放列表的更改…</string>
+    <string name="playlist_add_failed">添加已停止。已确认的歌曲已保留，请先检查播放列表再重试。</string>
+    <string name="playlist_add_reconciliation_failed">无法检查播放列表。请先同步再重新添加歌曲。</string>
+    <string name="playlist_add_busy">此播放列表正在更新中。</string>
     <string name="download_parallelism_title">并行下载</string>
     <string name="download_parallelism_description">一次最多下载 3 首歌曲。下载更多歌曲可能会增加网络错误。</string>
     <string name="download_shared_directory_warning">请为稳定版和预览版使用不同的下载文件夹，以免两个应用写入相同文件。</string>

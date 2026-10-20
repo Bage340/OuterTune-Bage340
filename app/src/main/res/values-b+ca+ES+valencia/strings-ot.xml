@@ -616,6 +616,12 @@
     <string name="playlist_library_empty">Esta llista no té cançons per a afegir.</string>
     <string name="playlist_library_failed">No s\'han pogut afegir les cançons de la llista a la biblioteca.</string>
     <string name="playlist_library_in_progress">S\'estan afegint les cançons de la llista a la biblioteca…</string>
+    <string name="playlist_add_progress">S’han afegit %1$d de %2$d cançons</string>
+    <string name="playlist_add_preparing">S’estan preparant les cançons…</string>
+    <string name="playlist_add_reconciling">S’estan comprovant els canvis de la llista de reproducció…</string>
+    <string name="playlist_add_failed">S’ha aturat l’addició. S’han conservat les cançons confirmades; comprova la llista abans de tornar-ho a intentar.</string>
+    <string name="playlist_add_reconciliation_failed">No s’ha pogut comprovar la llista de reproducció. Sincronitza-la abans de tornar a afegir-hi cançons.</string>
+    <string name="playlist_add_busy">Esta llista de reproducció ja s’està actualitzant.</string>
     <string name="download_parallelism_title">Baixades simultànies</string>
     <string name="download_parallelism_description">Baixa fins a 3 cançons alhora. Si en baixes més, poden augmentar els errors de xarxa.</string>
     <string name="download_shared_directory_warning">Utilitza carpetes de baixada diferents per a les versions estable i de previsualització per a evitar que les dos aplicacions escriguen als mateixos fitxers.</string>

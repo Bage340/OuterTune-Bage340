@@ -1,16 +1,44 @@
-# Release policy
+# Процедура выпуска v92
 
-OuterTune-Bage340 currently follows upstream's base `versionName` (`0.11.1`) while keeping a fork revision in the form `vXX`. The numeric part is Android `versionCode`: `v92` means code `92`. A build attempt is not a revision.
+Общая политика, version/package/certificate matrix и полномочия находятся в
+[ENGINEERING](ENGINEERING.md), состояние и gate кандидата — в
+[WORK_PLAN](WORK_PLAN.md). Этот файл — порядок действий, а не разрешение публиковать.
+Запрос 2026-10-13 разрешает локальные технические проверки; выпуск ждёт B6 и приёмки.
 
-- Accepted release: **OuterTune 0.11.1 v92 — Stable**, tag `0.11.1-v92`. The owner explicitly requested promotion after the agreed minimal Preview phone acceptance on October11. Core/Full keep the Stable identity; Preview remains separate. Promotion does not open v93 or move the historical tag.
-- Stable and Preview are separate installable packages with separate signing keys and app-private data. Both may show `0.11.1 v92`; the channel is separate from version/revision.
-- Publish prereleases for further technical changes unless Stable publication is explicitly authorized. Only the user's explicit confirmation after phone testing authorizes a full/stable release; this authorization was received for v92. Promote the same release/tag if appropriate; do not increment its version solely for promotion.
-- Start v93 only for a *new* development cycle after v92 has been accepted as Stable.
-- The owner explicitly authorized correcting the reported Stable scanner failure
-  and replacing the existing v92 universal Core/Full assets on October 11.
-  This repair keeps versionCode 92, versionName 0.11.1, the Stable signing key,
-  the release's Stable status and its historical tag. It does not open v93.
-- Android may reject installing a different APK over the same package/signature/versionCode. Preview's separate package enables side-by-side testing with Stable but does not by itself guarantee in-place replacement of an earlier Preview v92 APK. Explain this honestly and protect app data; do not silently increase the public revision.
-- Keep historical tags, commits, changelogs and releases; do not delete them without explicit authorization.
+1. Проверить актуальный запрос, статус B1–B6, phone pause и обязательную приёмку.
+   Stable запись была отозвана по решению 2026-10-12; не восстанавливать её
+   автоматически. Будущая публикация — Preview prerelease той же ревизии v92.
+2. Зафиксировать exact source commit, приватный rollback APK/receipt, существующий
+   релиз/tag/assets. Исторический тег не перемещать. Archive тега может отличаться
+   от нового APK source: указать точный commit и команды source checkout в notes.
+3. По [CUSTOM_BUILD](../CUSTOM_BUILD.md) выполнить source-bound checks и собрать
+   `stableCoreRelease` + `previewCoreRelease` из одного источника. Не выдавать
+   неподписанный APK или промежуточный старый CI artifact за проверенную пару.
+4. Проверить actual applicationId, versionName/code, единственную ожидаемую
+   подпись каждого APK, 16 KiB alignment, SHA-256 и minification. Подписи сверить
+   с ENGINEERING; приватные properties/keys не попадают в Git/artifacts/logs.
+5. Пройти обязательные device checks с точным источником/пакетом и свежим обычным
+   Stable backup в Preview, сохранив независимый Preview backup. Телефон должен
+   быть явно доступен; обновление не требует uninstall/data clear. При отказе
+   same-code update остановиться с сохранёнными данными и фактической ошибкой.
+6. Подготовить notes: изменения, source commit, два APK filename/package/hash,
+   что проверено и какие ограничения остались. Исправления и PAUSED/SKIP не
+   объявлять готовыми. Шаблон — [RELEASE_NOTES_v92](RELEASE_NOTES_v92.md).
+7. В рамках актуального разрешения обновить существующий Preview prerelease:
+   ровно `OuterTune-Bage340-0.11.1-v92-stable-core.apk` и
+   `OuterTune-Bage340-0.11.1-v92-preview.apk`. Full source-buildable, третьим
+   публичным APK в этом режиме не является. Во время замены не утверждать,
+   что pair готов, пока оба remote assets и их digest не проверены.
+8. Проверить remote filenames/digests/source/notes/prerelease flag; сохранить
+   receipt, обновить WORK_PLAN и Issues по их критериям. При сбое оставить
+   честный статус и безопасный rollback, без уничтожения новых данных.
 
-Historical revision notes can be retained in `docs/RELEASE_ARCHIVE.md` when the first superseded release is archived.
+Обычный package с Stable cert внутри Preview-релиза предназначен для существующей
+библиотеки пользователя. Preview package с Preview cert — для изолированных
+тестов. Разница подписей не заменяет разницу packages. На GitHub это один Preview
+релиз, не принятая Stable promotion. Новая Stable promotion и следующий v93
+требуют отдельных прямых решений владельца.
+
+Исторические release records, commits, tags и changelogs не удалять/не переписывать
+без отдельного прямого разрешения. Уже разрешённый отзыв Stable от 2026-10-12
+не разрешает очистку других релизов или истории.

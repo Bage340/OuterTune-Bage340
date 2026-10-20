@@ -284,6 +284,12 @@
     <string name="playlist_library_empty">Tässä soittolistassa ei ole lisättäviä kappaleita.</string>
     <string name="playlist_library_failed">Soittolistan kappaleita ei voitu lisätä kirjastoon.</string>
     <string name="playlist_library_in_progress">Lisätään soittolistan kappaleita kirjastoon…</string>
+    <string name="playlist_add_progress">Lisätty %1$d kappaletta %2$d kappaleesta</string>
+    <string name="playlist_add_preparing">Valmistellaan kappaleita…</string>
+    <string name="playlist_add_reconciling">Tarkistetaan soittolistan muutoksia…</string>
+    <string name="playlist_add_failed">Lisääminen keskeytettiin. Vahvistetut kappaleet säilytettiin; tarkista soittolista ennen uutta yritystä.</string>
+    <string name="playlist_add_reconciliation_failed">Soittolistaa ei voitu tarkistaa. Synkronoi se ennen kappaleiden lisäämistä uudelleen.</string>
+    <string name="playlist_add_busy">Tätä soittolistaa päivitetään jo.</string>
     <string name="download_parallelism_title">Rinnakkaiset lataukset</string>
     <string name="download_parallelism_description">Lataa enintään 3 kappaletta kerralla. Useampi kappale voi lisätä verkkovirheitä.</string>
     <string name="download_shared_directory_warning">Käytä eri latauskansioita vakaalle ja esikatseluversiolle, jotta sovellukset eivät kirjoita samoihin tiedostoihin.</string>

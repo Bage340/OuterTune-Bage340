@@ -30,7 +30,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -75,6 +74,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDateTime
 
 @Composable
 fun PlaylistMenu(
@@ -100,9 +100,10 @@ fun PlaylistMenu(
         }
     }
 
-    var downloadState by remember {
-        mutableIntStateOf(Download.STATE_STOPPED)
+    var downloadDates by remember {
+        mutableStateOf(emptyList<LocalDateTime?>())
     }
+    val downloadState = getDownloadState(downloadDates)
 
     val editable: Boolean = playlist.playlist.isEditable
 
@@ -132,7 +133,7 @@ fun PlaylistMenu(
         val songs = songs.filterNot { it.song.isLocal }
         if (songs.isEmpty()) return@LaunchedEffect
         downloadUtil.downloads.collect { downloads ->
-            downloadState = getDownloadState(songs.map { downloads[it.id] })
+            downloadDates = songs.map { downloads[it.id] }
         }
     }
 
@@ -284,7 +285,7 @@ fun PlaylistMenu(
         if (songs.fastAny { !it.song.isLocal }) {
             val cancelDownload = downloadState == Download.STATE_QUEUED || downloadState == Download.STATE_DOWNLOADING
             DownloadGridMenu(
-                state = downloadState,
+                localDateTimes = downloadDates,
                 onDownload = {
                     val _songs = songs.filterNot { it.song.isLocal }.map { it.toMediaMetadata() }
                     downloadUtil.download(_songs)

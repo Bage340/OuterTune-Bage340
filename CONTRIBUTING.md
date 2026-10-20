@@ -1,152 +1,61 @@
-# Building
+# Вклад в OuterTune-Bage340
 
-When cloning the repository, please clone submodules recursively.
+Перед работой прочитать [ENGINEERING](docs/ENGINEERING.md) и текущий
+[WORK_PLAN](docs/WORK_PLAN.md). Здесь contributor-процедуры, а не вторая политика
+релизов или очередь. Сохранять авторство OuterTune/InnerTune и источников бэкпортов.
 
-```bash
-git clone --recurse-submodules <url>
-```
+## Сборка и проверка
 
-If you run into unexpected errors related to the submodules, updating them may resolve the issue. The `media` submodule is required:
+Clone с recursive submodules, JDK 21 и требуемый Android SDK:
+[CUSTOM_BUILD](CUSTOM_BUILD.md). Core/Full — decoder flavors; Stable/Preview —
+installation channels. Использовать реальные составные Gradle variants.
+Full дополнительно содержит ffMetadataEx; TagLib доступен в обоих decoder flavors.
+ABI и update checker behavior определяются текущим кодом, не устаревшей таблицей.
 
-```bash
-git submodule update --init --recursive
-```
+Перед code PR выполнить затронутые tests/build/lint и записать команды/результаты.
+Для docs-only достаточно согласованности, ссылок и `git diff --check`.
+При meaningful UI изменениях нужны rendered/interaction свидетельства при доступном
+разрешённом устройстве; снимки не должны раскрывать личные данные. Недоступная
+проверка остаётся pending, а не заменяется заявлением о PASS.
 
-For most users, we recommend importing and building through Android Studio.
+## Локализация
 
-## Build flavors/variants
+Upstream поддерживает [Weblate](https://hosted.weblate.org/projects/outertune/).
+Для этого форка прямые исправления Android strings разрешены в рамках задачи;
+новые строки добавлять во все поддерживаемые locales, проверять escaping и
+placeholders, запускать `scripts/check_translations.py`. OuterTune additions
+по существующему соглашению находятся в `strings-ot.xml`, InnerTune ports —
+в `strings.xml`; сначала проверить размещение соседних ключей. Не дублировать ключи
+между файлами и не обходить checker. Не менять неотносящиеся переводы ради порядка.
 
-There are the following build flavors
+## Commit и pull request
 
-```
-core
-full
-```
+- Один связный feature/issue на PR; заголовок и описание объясняют итоговый trigger,
+  поведение, source/test evidence и ограничения. Не включать private runtime файлы.
+- Префикс commit `tag: description`: `github`, `gradle`, `readme`, `fixup`, `ui`,
+  `library`, `artist`, `album`, `playlist`, `songs`, `player`, `multiqueue`, `sync`,
+  `downloads`, `innertube`, `lm`, `scanner`, `app`, `outertune`, `fastlane`,
+  `translations`. Для новой области допустим понятный префикс; не создавать churn.
+- Бэкпорт сохраняет author/attribution; если это невозможно, источник, лицензия и
+  pinned upstream commit указаны в body. См. [Modules](Modules.md) и
+  [prebuilt notices](prebuilt/README.md). Не переносить неизвестный бинарник/код.
+- PR base проверить по реальному fork remote и целевой ветке; не применять автоматически
+  upstream совет о rebase onto `dev`. Не переписывать shared history и не разрешать
+  конфликт уничтожением чужих dirty changes. Многочастные зависимые commits
+  обозначать `[1/2]`, `[2/2]`, если разделение действительно нужно.
+- Существенная задача связана с Issue, labels/milestone и acceptance evidence.
+  Device-only checks остаются открытыми до фактической проверки.
 
-| Flavor  | Architecture support                | Version update checker | FFmpeg audio decoders |
-|---------|-------------------------------------|------------------------|-----------------------|
-| core    | arm64-v8a, armeabi-v7a, x86, x86_64 | ❌                      | ❌                     |
-| full    | arm64-v8a, armeabi-v7a, x86, x86_64 | ✅                      | ✅                     |
+## Room schema и миграции
 
-Tag extraction uses TagLib in all flavors. The `full` flavor additionally bundles ffMetadataEx
-(prebuilt AAR at `prebuilt/ffMetadataEx-release.aar`) for the FFmpeg audio decoders, which enable
-playback of extended codecs (e.g. ALAC/APE/WavPack/DSD). No extra setup is required to build the
-`full` flavor.
+Новая DB version требует обоснования отдельно от Android revision. Entity,
+generated schema JSON, migration и schema version должны быть согласованы в одном
+cohesive commit. Проверить upgrade с предыдущей поддерживаемой схемы, сохранение
+ID/likes/playlist order/local metadata и rollback при ошибке. Не использовать
+destructive fallback. Конкретные invariants и Room test-helper требования в ENGINEERING.
 
-## Building from the command line
+## Перед передачей результата
 
-```bash
-# core debug build
-./gradlew assembleCoreDebug
-
-# full debug build
-./gradlew assembleFullDebug
-
-# build and install the full debug build to a connected device
-./gradlew installFullDebug
-```
-
-<br/><br/>
-
-# Contributing to OuterTune
-
-## Translations
-
-We use Weblate to translate OuterTune. For more details or to get started,
-visit [our Weblate page](https://hosted.weblate.org/projects/outertune/).
-Thanks to Weblate for offering free hosting to open-source projects!
-
-### Important
-
-- Translators should submit strings through Weblate, however if there are changes that cannot be accomplished via
-  Weblate, you may submit a pull request manually
-- Make sure new strings are in the right place, which is `strings-ot.xml` for OuterTune strings
-- If they are ported from upstream InnerTune (ex. when syncing upstream), they go into `strings.xml`
-
-## Submitting a pull request
-
-To make everyone's life easier, there are a set of guidelines that are to be followed when submitting pull requests.
-
-- One pull request for one feature/issue, please refrain from tackling many features/issues in one pull request
-- Write a descriptive title and a meaningful description
-- Upload images/video for any UI changes
-- In the event of merge conflicts, you may be required to rebase onto the current `dev` branch
-- **You are required to build and test the app before submitting a pull request**
-
-## Committing guidelines
-
-- Prefix commits with tags, and provide descriptions if necessary. These are generally done in format:
-  `tag: commit_name`. [Example](https://github.com/OuterTune/OuterTune/commit/798e8366227dd2cc38355224c733dbf7e8ffcee0)
-    - A list of tags commonly used is provided below
-- Commit descriptions are not required, but highly recommended
-- When porting or cherry-picking from other repositories or sources:
-    - Maintain
-      authorship. [Example](https://github.com/OuterTune/OuterTune/commit/b0dc59682190b41f0200e9df5174322acaa3d40d)
-    - If this is not possible please provide the source in the commit
-      description. [Example](https://github.com/OuterTune/OuterTune/pull/59/commits/e40325dd86ac2c30347cfd4f9e92bbf15a0d0c82)
-- IMPORTANT: When merging `dev` into your branch
-    - Preferred: rebase your branch onto `dev`
-    - Discouraged: merging `dev` into your branch with a merge commit, as it makes the commit history harder to follow.
-      If you do this, your pull request will be rebased/squashed and merged
-- IMPORTANT: Merge conflicts
-    - As per the previous point, please rebase and conflicts are to be resolved within the commits themselves
-    - We may ask you to rebase your PR if merge conflicts are an issue when merging
-    - In the event you do not wish to rebase, your pull request will be squashed and merged as stated above
-- If database schema changes are required, please state clearly if a version increment is required. Additional details
-  are in the `Database schema changes` section
-- For multi-part commits where all parts are required for functionality, use
-  `[1/2], [2/2], etc`. [See example](https://github.com/OuterTune/OuterTune/pull/59/commits)
-- Do not edit the translation files directly; they are managed through Weblate.
-
-### Tags
-
-| Tag (General) | Description                                                                                         |
-|---------------|-----------------------------------------------------------------------------------------------------|
-| github        | GitHub facing configs, ex. build scripts, templates, etc.                                           |
-| gradle        | Dependency/library updates                                                                          |
-| readme        | Readme changes                                                                                      |
-| fixup         | Amendments to certain commits. this is generally done in the format `fixup: <old commit name here>` |
-
-| Tag (ui) | Description                                                                        |
-|----------|------------------------------------------------------------------------------------|
-| ui       | User interface                                                                     |
-| library  | Library general components. Use the specific ones below if it is a specific change |
-| artist   | Playlist screens & components                                                      |
-| album    | Album screens & components                                                         |
-| playlist | Playlist screens & components                                                      |
-| songs    | Song screens & components                                                          |
-
-| Tag (Playback) | Description               |
-|----------------|---------------------------|
-| player         | Music playback components | 
-| multiqueue     | Queue components          |
-
-| Tag (Features) | Description                 |
-|----------------|-----------------------------|
-| sync           | YouTube Music sync features |
-| downloads      | Offline song downloads      |
-| innertube      | Innertube module            |
-
-| Tag (Local Media) | Description                      |
-|-------------------|----------------------------------|
-| lm                | General local library components | 
-| scanner           | Local media scanner              |
-
-| Tag (Misc)    | Description                                                                                     |
-|---------------|-------------------------------------------------------------------------------------------------|
-| `<file name>` | Changes for a single file that do not fit into any other tag                                    |
-| app           | General changes, or anything that does not fit any other tags. (For within the app module only) |
-| outertune     | General changes that span across multiple modules                                               |
-| fastlane      | Fastlane components                                                                             |
-| translations  | General changes to translation components                                                       |
-
-- Please use a tag if it already exists, however, if you are developing a new major feature, you are free to assign your
-  own appropriate tag
-- Tags can be stacked. For example: `ui: library: Something something`
-
-## Database schema changes
-
-- Clearly state if a database version increment is required
-- You are required to make sure migration works from the previous database version
-- All commits that modify the database version should be contained in a single commit
-    - These include generating JSON, Entity classes, migration conflict resolution, bumping database version etc.
+Обновить WORK_PLAN и относящиеся README/CHANGELOG/notes/процедуры без дублирования
+правил. Release/signing только по [RELEASE_POLICY](docs/RELEASE_POLICY.md).
+Не включать новую версию, публикацию или телефонную проверку как скрытый шаг PR.

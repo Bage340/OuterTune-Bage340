@@ -1,8 +1,16 @@
 # OuterTune-Bage340
 
+> Development entry: [AGENTS](AGENTS.md), [engineering rules](docs/ENGINEERING.md),
+> [live sequential plan](docs/WORK_PLAN.md). The latest network/playlist candidate
+> is unfinished; a new signed APK pair has not been published. The planned delivery
+> is one Preview prerelease containing ordinary Stable Core and isolated Preview Core.
+> Local transport and playlist-concurrency gates B1/B2 passed; full download acceptance
+> still requires the exact candidate on the phone. B4 local bulk-transfer regressions
+> also passed; actual account and phone acceptance remains open.
+
 [![OuterTune app icon](assets/outertune.webp)](assets/outertune.webp)
 
-[![Latest release](https://img.shields.io/github/v/release/Bage340/OuterTune-Bage340?sort=semver)](https://github.com/Bage340/OuterTune-Bage340/releases)
+[![Latest release](https://img.shields.io/github/v/release/Bage340/OuterTune-Bage340?include_prereleases&sort=semver)](https://github.com/Bage340/OuterTune-Bage340/releases)
 [![Build](https://github.com/Bage340/OuterTune-Bage340/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/Bage340/OuterTune-Bage340/actions/workflows/build.yml)
 [![License](https://img.shields.io/github/license/Bage340/OuterTune-Bage340)](LICENSE)
 
@@ -30,23 +38,30 @@ Feature availability can vary with device, account, network, region, provider, a
 
 ## Install or build
 
-The [2026-10-08 v92 review](docs/V92_MEGA_REVIEW_2026-10-08.md) records the
-latest corrections and remaining acceptance checks. Unknown legacy partial
-cache formats are rejected to preserve retained audio; successful account sync
-and phone acceptance remain separate from source/build verification.
+v92 uses **Preview prerelease** delivery (Android `versionCode` 92), tag
+`0.11.1-v92`. Stable publication was withdrawn on October 12. The next verified
+delivery will contain two universal Core APKs from the same source: the ordinary
+Stable package/signature for existing user data, and the separate Preview
+package/signature for isolated testing. Full remains source-buildable. The latest
+network/playlist candidate and its new APK pair are not yet accepted or published;
+see [the live plan](docs/WORK_PLAN.md) for actual evidence.
 
-The current release is **OuterTune 0.11.1 v92 — Stable** (Android `versionCode` 92), tag `0.11.1-v92`. Download [Core universal](https://github.com/Bage340/OuterTune-Bage340/releases/download/0.11.1-v92/OuterTune-Bage340-0.11.1-v92-stable-core.apk) for most users, or [Full universal](https://github.com/Bage340/OuterTune-Bage340/releases/download/0.11.1-v92/OuterTune-Bage340-0.11.1-v92-stable-full.apk) for additional audio-format support. The release contains only these two Stable APKs; Preview is a separate app and is not attached to the Stable release.
-
-Stable keeps package `com.dd3boh.outertune` and its existing signing identity. Preserve a backup/export and try a normal Stable update first. Preview uses `com.dd3boh.outertune.preview` with separate private data; installing Stable does not automatically migrate Preview data. If Android rejects installation, retain the error and do not uninstall the only copy of your data. The repaired signed Core and Full APKs updated Stable in place on Poco Android 13 with versionCode 92. Both scanner methods, permission recovery, error/retry and local playback were checked. See [release policy](docs/RELEASE_POLICY.md), [custom build notes](CUSTOM_BUILD.md), and [scanner verification](docs/V92_SCANNER_FIX_2026-10-12.md).
-
-Both Stable APKs are built from source commit `d38a7f35f3bfd26eb5cb82f7ea1a9f67bf67b424`. The historical tag stays in place; its automatic source archive is older than these APKs. To build their exact source, check out the commit below.
+Use only verified assets on this repository's [Releases](https://github.com/Bage340/OuterTune-Bage340/releases)
+page. Before updating, retain a backup. For realistic tests, retain an independent
+Preview backup and restore a fresh ordinary Stable backup only in Preview.
+Download caches and Android folder grants are not transferred. Reopen Preview
+after restore and verify the package. If Android rejects a same-code replacement,
+retain the error and preserve data; do not uninstall the only copy. Source commit
+and APK hashes belong to each actual release, not automatically to the historical
+tag archive. See [release procedure](docs/RELEASE_POLICY.md),
+[build guide](CUSTOM_BUILD.md) and [phone checks](docs/PHONE_TEST_PLAN.md).
 
 To build from source, clone this repository with submodules and use Android Studio or the Gradle wrapper:
 
 ```bash
 git clone --recurse-submodules https://github.com/Bage340/OuterTune-Bage340.git
 cd OuterTune-Bage340
-git checkout d38a7f35f3bfd26eb5cb82f7ea1a9f67bf67b424
+git checkout main
 git submodule update --init --recursive
 
 # Core debug APK

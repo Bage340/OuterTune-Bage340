@@ -115,12 +115,13 @@ interface PlaylistsDao {
     }
 
     // region Gets
+    // Persisted download timestamps 0 and 1 mean invalid and in-progress, not completed.
     @Transaction
     @Query("""
         SELECT 
             p.*, 
             COUNT(psm.playlistId) AS songCount,
-            SUM(CASE WHEN s.dateDownload IS NOT NULL THEN 1 ELSE 0 END) AS downloadCount
+            SUM(CASE WHEN s.dateDownload > 1 THEN 1 ELSE 0 END) AS downloadCount
         FROM playlist p
             LEFT JOIN playlist_song_map psm ON p.id = psm.playlistId
             LEFT JOIN song s ON psm.songId = s.id
@@ -134,7 +135,7 @@ interface PlaylistsDao {
         SELECT 
             p.*, 
             COUNT(psm.playlistId) AS songCount,
-            SUM(CASE WHEN s.dateDownload IS NOT NULL THEN 1 ELSE 0 END) AS downloadCount
+            SUM(CASE WHEN s.dateDownload > 1 THEN 1 ELSE 0 END) AS downloadCount
         FROM playlist p
             LEFT JOIN playlist_song_map psm ON p.id = psm.playlistId
             LEFT JOIN song s ON psm.songId = s.id
@@ -148,7 +149,7 @@ interface PlaylistsDao {
         SELECT 
             p.*, 
             COUNT(psm.playlistId) AS songCount,
-            SUM(CASE WHEN s.dateDownload IS NOT NULL THEN 1 ELSE 0 END) AS downloadCount
+            SUM(CASE WHEN s.dateDownload > 1 THEN 1 ELSE 0 END) AS downloadCount
         FROM playlist p
             LEFT JOIN playlist_song_map psm ON p.id = psm.playlistId
             LEFT JOIN song s ON psm.songId = s.id
@@ -234,7 +235,7 @@ interface PlaylistsDao {
             SELECT 
                 p.*, 
                 COUNT(psm.playlistId) AS songCount,
-                SUM(CASE WHEN s.dateDownload IS NOT NULL THEN 1 ELSE 0 END) AS downloadCount
+                SUM(CASE WHEN s.dateDownload > 1 THEN 1 ELSE 0 END) AS downloadCount
             FROM playlist p
                 LEFT JOIN playlist_song_map psm ON p.id = psm.playlistId
                 LEFT JOIN song s ON psm.songId = s.id

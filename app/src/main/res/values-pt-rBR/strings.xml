@@ -293,6 +293,12 @@
     <string name="playlist_library_empty">Esta playlist não tem músicas para adicionar.</string>
     <string name="playlist_library_failed">Não foi possível adicionar as músicas da playlist à biblioteca.</string>
     <string name="playlist_library_in_progress">Adicionando as músicas da playlist à biblioteca…</string>
+    <string name="playlist_add_progress">Adicionadas %1$d de %2$d músicas</string>
+    <string name="playlist_add_preparing">Preparando músicas…</string>
+    <string name="playlist_add_reconciling">Verificando alterações na playlist…</string>
+    <string name="playlist_add_failed">A adição foi interrompida. As músicas confirmadas foram mantidas; confira a playlist antes de tentar novamente.</string>
+    <string name="playlist_add_reconciliation_failed">Não foi possível verificar a playlist. Sincronize-a antes de adicionar músicas novamente.</string>
+    <string name="playlist_add_busy">Esta playlist já está sendo atualizada.</string>
     <string name="download_parallelism_title">Downloads paralelos</string>
     <string name="download_parallelism_description">Baixe até 3 músicas de uma vez. Mais downloads podem aumentar os erros de rede.</string>
     <string name="download_shared_directory_warning">Use pastas de download diferentes para as versões estável e de prévia para evitar que os dois aplicativos gravem nos mesmos arquivos.</string>

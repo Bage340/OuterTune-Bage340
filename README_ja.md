@@ -1,5 +1,9 @@
 # OuterTune-Bage340
 
+> 開発手順: [AGENTS](AGENTS.md)、[ルール](docs/ENGINEERING.md)、
+> [作業計画](docs/WORK_PLAN.md)。最新の修正候補は検証中です。
+> 新しい署名済み APK ペアはまだ公開されていません。
+
 [![OuterTune アプリアイコン](assets/outertune.webp)](assets/outertune.webp)
 
 [![最新プレリリース](https://img.shields.io/github/v/release/Bage340/OuterTune-Bage340?include_prereleases&sort=semver)](https://github.com/Bage340/OuterTune-Bage340/releases)
@@ -25,7 +29,20 @@
 
 ## インストールまたはビルド
 
-現在のソースバージョンは **0.11.1（バージョンコード 92）** です。検証中のためプレリリースとして扱います。リリースが公開されている場合は、このリポジトリの [Releases](https://github.com/Bage340/OuterTune-Bage340/releases) ページにある APK のみを使用してください。テストビルドのアーティファクトは、利用可能な場合にこのリポジトリの [Actions](https://github.com/Bage340/OuterTune-Bage340/actions) の実行結果へ添付されますが、公開リリースの代わりにはなりません。
+現在のリビジョンは **0.11.1 v92（versionCode 92）**、タグは `0.11.1-v92` です。
+10 月 12 日に Stable の公開が取り下げられました。次の検証済み Preview
+プレリリースには、通常の Stable パッケージ・署名を維持する Core APK と、
+テスト用の独立した Preview パッケージ・署名を維持する Core APK が含まれる予定です。
+最新の修正候補と新しい APK ペアは、まだ検証・公開されていません。
+Full はソースからビルドできます。実際の状態は [作業計画](docs/WORK_PLAN.md) を確認してください。
+
+公開された検証済み APK は、このリポジトリの
+[Releases](https://github.com/Bage340/OuterTune-Bage340/releases) から取得してください。
+更新前にバックアップを保存してください。テストでは Preview の独立したバックアップを
+保存してから、最新の Stable バックアップを Preview のみに復元します。
+ダウンロードキャッシュと Android のフォルダー権限は移行されません。
+同じ versionCode の更新が拒否された場合、データを消去せずエラーを記録してください。
+手順: [リリース](docs/RELEASE_POLICY.md)、[ビルド](CUSTOM_BUILD.md)。
 
 ソースからビルドするには、サブモジュールを含めてこのリポジトリをクローンし、Android Studio または Gradle Wrapper を使用します。
 
@@ -34,10 +51,10 @@ git clone --recurse-submodules https://github.com/Bage340/OuterTune-Bage340.git
 cd OuterTune-Bage340
 
 # core デバッグ APK
-./gradlew assembleCoreDebug
+./gradlew assemblePreviewCoreDebug
 
 # 追加の FFmpeg デコーダーパッケージを含む full デバッグ APK
-./gradlew assembleFullDebug
+./gradlew assemblePreviewFullDebug
 ```
 
 Windows では `./gradlew` の代わりに `./gradlew.bat` または `gradlew.bat` を実行してください。前提条件、フレーバーの違い、コントリビュートの手順は [CONTRIBUTING.md](CONTRIBUTING.md) をご覧ください。

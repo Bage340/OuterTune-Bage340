@@ -23,6 +23,8 @@ import com.zionhuang.innertube.models.oddElements
 import com.zionhuang.innertube.models.response.AccountMenuResponse
 import com.zionhuang.innertube.models.response.BrowseResponse
 import com.zionhuang.innertube.models.response.CreatePlaylistResponse
+import com.zionhuang.innertube.models.response.EditPlaylistResponse
+import com.zionhuang.innertube.models.response.PlaylistAddedVideo
 import com.zionhuang.innertube.models.response.GetQueueResponse
 import com.zionhuang.innertube.models.response.GetSearchSuggestionsResponse
 import com.zionhuang.innertube.models.response.NextResponse
@@ -68,6 +70,9 @@ import kotlin.random.Random
  * Parse useful data with [InnerTube] sending requests.
  * Modified from [ViMusic](https://github.com/vfsfitvnm/ViMusic)
  */
+/** Conservative request cap; the service does not publish a maximum action count. */
+const val MAX_PLAYLIST_ADD_ACTIONS = 50
+
 object YouTube {
     private val innerTube = InnerTube()
 
@@ -559,8 +564,17 @@ object YouTube {
         return ""
     }
 
-    suspend fun addToPlaylist(playlistId: String, videoId: String) = runCatching {
-        innerTube.addToPlaylist(WEB_REMIX, playlistId, videoId)
+    suspend fun addToPlaylist(playlistId: String, videoId: String) =
+        addToPlaylist(playlistId, listOf(videoId))
+
+    suspend fun addToPlaylist(playlistId: String, videoIds: List<String>): Result<List<PlaylistAddedVideo>> = try {
+        val response = innerTube.addToPlaylist(WEB_REMIX, playlistId, videoIds)
+        check(response.status.value in 200..299) { "Playlist edit HTTP request failed" }
+        Result.success(response.body<EditPlaylistResponse>().confirmedAdditions(videoIds))
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        Result.failure(error)
     }
 
     suspend fun addPlaylistToPlaylist(playlistId: String, addPlaylistId: String) = runCatching {

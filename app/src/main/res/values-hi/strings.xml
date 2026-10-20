@@ -212,6 +212,12 @@
     <string name="playlist_library_empty">इस प्लेलिस्ट में जोड़ने के लिए कोई गाना नहीं है।</string>
     <string name="playlist_library_failed">प्लेलिस्ट के गाने लाइब्रेरी में नहीं जोड़े जा सके।</string>
     <string name="playlist_library_in_progress">प्लेलिस्ट के गाने लाइब्रेरी में जोड़े जा रहे हैं…</string>
+    <string name="playlist_add_progress">%2$d में से %1$d गाने जोड़े गए</string>
+    <string name="playlist_add_preparing">गाने तैयार किए जा रहे हैं…</string>
+    <string name="playlist_add_reconciling">प्लेलिस्ट के बदलाव जाँचे जा रहे हैं…</string>
+    <string name="playlist_add_failed">गाने जोड़ना रोक दिया गया। पुष्टि किए गए गाने रखे गए हैं; फिर से कोशिश करने से पहले प्लेलिस्ट जाँचें।</string>
+    <string name="playlist_add_reconciliation_failed">प्लेलिस्ट जाँची नहीं जा सकी। फिर से गाने जोड़ने से पहले इसे सिंक करें।</string>
+    <string name="playlist_add_busy">यह प्लेलिस्ट पहले से अपडेट हो रही है।</string>
     <string name="download_parallelism_title">समानांतर डाउनलोड</string>
     <string name="download_parallelism_description">एक साथ अधिकतम 3 गाने डाउनलोड करें। इससे अधिक डाउनलोड करने पर नेटवर्क त्रुटियाँ बढ़ सकती हैं।</string>
     <string name="download_shared_directory_warning">Stable और Preview के लिए अलग-अलग डाउनलोड फ़ोल्डर रखें, ताकि दोनों ऐप एक ही फ़ाइलों में न लिखें।</string>

@@ -598,4 +598,10 @@
     <string name="playlist_library_empty">This playlist has no songs to add.</string>
     <string name="playlist_library_failed">Could not add playlist songs to the library.</string>
     <string name="playlist_library_in_progress">Adding playlist songs to the library…</string>
+    <string name="playlist_add_progress">Added %1$d of %2$d songs</string>
+    <string name="playlist_add_preparing">Preparing songs…</string>
+    <string name="playlist_add_reconciling">Checking playlist changes…</string>
+    <string name="playlist_add_failed">Addition stopped. Confirmed songs have been kept; check the playlist before retrying.</string>
+    <string name="playlist_add_reconciliation_failed">Could not check the playlist. Sync it before adding again.</string>
+    <string name="playlist_add_busy">This playlist is already being updated.</string>
 </resources>

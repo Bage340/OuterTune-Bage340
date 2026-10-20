@@ -21,5 +21,13 @@ data class QueueEntity(
 ) {
     companion object {
         fun generateQueueId() = RandomStringUtils.insecure().next(8, false, true).toLong()
+
+        internal fun generateQueueId(occupiedIds: Set<Long>, candidate: Long = generateQueueId()): Long {
+            var available = candidate
+            while (available in occupiedIds) {
+                available = if (available == Long.MAX_VALUE) Long.MIN_VALUE else available + 1
+            }
+            return available
+        }
     }
 }

@@ -282,6 +282,12 @@
     <string name="playlist_library_empty">Αυτή η λίστα δεν περιέχει τραγούδια για προσθήκη.</string>
     <string name="playlist_library_failed">Δεν ήταν δυνατή η προσθήκη των τραγουδιών της λίστας στη βιβλιοθήκη.</string>
     <string name="playlist_library_in_progress">Προσθήκη τραγουδιών της λίστας στη βιβλιοθήκη…</string>
+    <string name="playlist_add_progress">Προστέθηκαν %1$d από %2$d τραγούδια</string>
+    <string name="playlist_add_preparing">Προετοιμασία τραγουδιών…</string>
+    <string name="playlist_add_reconciling">Έλεγχος αλλαγών της λίστας αναπαραγωγής…</string>
+    <string name="playlist_add_failed">Η προσθήκη σταμάτησε. Τα επιβεβαιωμένα τραγούδια διατηρήθηκαν· ελέγξτε τη λίστα πριν δοκιμάσετε ξανά.</string>
+    <string name="playlist_add_reconciliation_failed">Δεν ήταν δυνατός ο έλεγχος της λίστας αναπαραγωγής. Συγχρονίστε τη πριν προσθέσετε ξανά τραγούδια.</string>
+    <string name="playlist_add_busy">Αυτή η λίστα αναπαραγωγής ενημερώνεται ήδη.</string>
     <string name="download_parallelism_title">Παράλληλες λήψεις</string>
     <string name="download_parallelism_description">Κατεβάστε έως 3 τραγούδια ταυτόχρονα. Περισσότερα μπορεί να αυξήσουν τα σφάλματα δικτύου.</string>
     <string name="download_shared_directory_warning">Χρησιμοποιήστε διαφορετικούς φακέλους λήψεων για τις εκδόσεις Stable και Preview, ώστε οι δύο εφαρμογές να μην γράφουν στα ίδια αρχεία.</string>

@@ -284,6 +284,12 @@
     <string name="playlist_library_empty">ഈ പ്ലേലിസ്റ്റിൽ ചേർക്കാൻ പാട്ടുകളില്ല.</string>
     <string name="playlist_library_failed">പ്ലേലിസ്റ്റിലെ പാട്ടുകൾ ലൈബ്രറിയിൽ ചേർക്കാനായില്ല.</string>
     <string name="playlist_library_in_progress">പ്ലേലിസ്റ്റിലെ പാട്ടുകൾ ലൈബ്രറിയിൽ ചേർക്കുന്നു…</string>
+    <string name="playlist_add_progress">%2$d ഗാനങ്ങളിൽ %1$d എണ്ണം ചേർത്തു</string>
+    <string name="playlist_add_preparing">ഗാനങ്ങൾ തയ്യാറാക്കുന്നു…</string>
+    <string name="playlist_add_reconciling">പ്ലേലിസ്റ്റിലെ മാറ്റങ്ങൾ പരിശോധിക്കുന്നു…</string>
+    <string name="playlist_add_failed">ചേർക്കൽ നിർത്തി. സ്ഥിരീകരിച്ച ഗാനങ്ങൾ നിലനിർത്തിയിട്ടുണ്ട്; വീണ്ടും ശ്രമിക്കുന്നതിന് മുമ്പ് പ്ലേലിസ്റ്റ് പരിശോധിക്കുക.</string>
+    <string name="playlist_add_reconciliation_failed">പ്ലേലിസ്റ്റ് പരിശോധിക്കാനായില്ല. വീണ്ടും ചേർക്കുന്നതിന് മുമ്പ് അത് സമന്വയിപ്പിക്കുക.</string>
+    <string name="playlist_add_busy">ഈ പ്ലേലിസ്റ്റ് ഇതിനകം പുതുക്കിക്കൊണ്ടിരിക്കുകയാണ്.</string>
     <string name="download_parallelism_title">സമാന്തര ഡൗൺലോഡുകൾ</string>
     <string name="download_parallelism_description">ഒരേസമയം 3 പാട്ടുകൾ വരെ ഡൗൺലോഡ് ചെയ്യാം. കൂടുതൽ ഡൗൺലോഡുകൾ നെറ്റ്‌വർക്ക് പിശകുകൾ വർധിപ്പിച്ചേക്കാം.</string>
     <string name="download_shared_directory_warning">രണ്ട് ആപ്പുകളും ഒരേ ഫയലുകളിൽ എഴുതുന്നത് ഒഴിവാക്കാൻ Stable, Preview പതിപ്പുകൾക്ക് വ്യത്യസ്ത ഡൗൺലോഡ് ഫോൾഡറുകൾ ഉപയോഗിക്കുക.</string>

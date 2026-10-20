@@ -302,6 +302,12 @@
     <string name="playlist_library_empty">У цьому плейлисті немає композицій для додавання.</string>
     <string name="playlist_library_failed">Не вдалося додати композиції плейлиста до бібліотеки.</string>
     <string name="playlist_library_in_progress">Додавання композицій плейлиста до бібліотеки…</string>
+    <string name="playlist_add_progress">Додано %1$d із %2$d пісень</string>
+    <string name="playlist_add_preparing">Підготовка пісень…</string>
+    <string name="playlist_add_reconciling">Перевірка змін у списку відтворення…</string>
+    <string name="playlist_add_failed">Додавання зупинено. Підтверджені пісні збережено; перевірте список відтворення перед повторною спробою.</string>
+    <string name="playlist_add_reconciliation_failed">Не вдалося перевірити список відтворення. Синхронізуйте його перед повторним додаванням.</string>
+    <string name="playlist_add_busy">Цей список відтворення вже оновлюється.</string>
     <string name="download_parallelism_title">Паралельні завантаження</string>
     <string name="download_parallelism_description">Завантажуйте до 3 пісень одночасно. Більша кількість може збільшити число мережевих помилок.</string>
     <string name="download_shared_directory_warning">Використовуйте різні папки завантажень для стабільної та попередньої версій, щоб програми не записували дані в ті самі файли.</string>

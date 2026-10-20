@@ -288,6 +288,12 @@
     <string name="playlist_library_empty">此播放清單中沒有可加入的歌曲。</string>
     <string name="playlist_library_failed">無法將播放清單中的歌曲加入媒體庫。</string>
     <string name="playlist_library_in_progress">正在將播放清單中的歌曲加入媒體庫…</string>
+    <string name="playlist_add_progress">已加入 %1$d 首，共 %2$d 首歌曲</string>
+    <string name="playlist_add_preparing">正在準備歌曲…</string>
+    <string name="playlist_add_reconciling">正在檢查播放清單的變更…</string>
+    <string name="playlist_add_failed">已停止加入歌曲。已確認的歌曲已保留，請先檢查播放清單再重試。</string>
+    <string name="playlist_add_reconciliation_failed">無法檢查播放清單。請先同步再重新加入歌曲。</string>
+    <string name="playlist_add_busy">此播放清單正在更新中。</string>
     <string name="download_parallelism_title">平行下載</string>
     <string name="download_parallelism_description">一次最多下載 3 首歌曲。下載更多歌曲可能會增加網路錯誤。</string>
     <string name="download_shared_directory_warning">請為穩定版和預覽版使用不同的下載資料夾，以免兩個應用程式寫入相同檔案。</string>

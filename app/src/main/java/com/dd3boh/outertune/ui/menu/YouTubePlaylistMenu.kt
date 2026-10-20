@@ -29,7 +29,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -55,6 +54,7 @@ import com.dd3boh.outertune.playback.queues.ListQueue
 import com.dd3boh.outertune.playback.queues.YouTubeQueue
 import com.dd3boh.outertune.ui.component.button.IconButton
 import com.dd3boh.outertune.ui.component.items.YouTubeListItem
+import com.dd3boh.outertune.ui.dialog.preparePlaylistAddition
 import com.dd3boh.outertune.ui.dialog.AddToPlaylistDialog
 import com.dd3boh.outertune.ui.dialog.AddToQueueDialog
 import com.dd3boh.outertune.ui.dialog.DefaultDialog
@@ -76,6 +76,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDateTime
 
 @Composable
 fun YouTubePlaylistMenu(
@@ -115,14 +116,15 @@ fun YouTubePlaylistMenu(
         mutableStateOf(false)
     }
 
-    var downloadState by remember {
-        mutableIntStateOf(Download.STATE_STOPPED)
+    var downloadDates by remember {
+        mutableStateOf(emptyList<LocalDateTime?>())
     }
+    val downloadState = getDownloadState(downloadDates)
 
     LaunchedEffect(songs) {
         if (songs.isEmpty()) return@LaunchedEffect
         downloadUtil.downloads.collect { downloads ->
-            downloadState = getDownloadState(songs.map { downloads[it.id] })
+            downloadDates = songs.map { downloads[it.id] }
         }
     }
 
@@ -267,7 +269,7 @@ fun YouTubePlaylistMenu(
         if (songs.isNotEmpty()) {
             val cancelDownload = downloadState == Download.STATE_QUEUED || downloadState == Download.STATE_DOWNLOADING
             DownloadGridMenu(
-                state = downloadState,
+                localDateTimes = downloadDates,
                 onDownload = {
                     val _songs = songs.map { it.toMediaMetadata() }
                     downloadUtil.download(_songs)
@@ -403,12 +405,7 @@ fun YouTubePlaylistMenu(
             navController = navController,
             songIds = null,
             onPreAdd = {
-                val allSongs = YouTube.playlist(playlist.id).completed().getOrThrow().songs
-                    .map { it.toMediaMetadata() }
-                database.withTransferTransaction {
-                    allSongs.forEach(::insert)
-                }
-                allSongs.map { it.id }
+                database.preparePlaylistAddition(YouTube.playlist(playlist.id).completed().getOrThrow())
             },
             onDismiss = { showChoosePlaylistDialog = false }
         )

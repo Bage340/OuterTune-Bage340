@@ -293,6 +293,12 @@
     <string name="playlist_library_empty">Na ovom popisu nema pjesama za dodavanje.</string>
     <string name="playlist_library_failed">Pjesme s popisa nije moguće dodati u zbirku.</string>
     <string name="playlist_library_in_progress">Dodavanje pjesama s popisa u zbirku…</string>
+    <string name="playlist_add_progress">Dodano je %1$d od %2$d pjesama</string>
+    <string name="playlist_add_preparing">Priprema pjesama…</string>
+    <string name="playlist_add_reconciling">Provjera promjena popisa za reprodukciju…</string>
+    <string name="playlist_add_failed">Dodavanje je zaustavljeno. Potvrđene pjesme su zadržane; provjerite popis za reprodukciju prije ponovnog pokušaja.</string>
+    <string name="playlist_add_reconciliation_failed">Nije moguće provjeriti popis za reprodukciju. Sinkronizirajte ga prije ponovnog dodavanja.</string>
+    <string name="playlist_add_busy">Ovaj popis za reprodukciju već se ažurira.</string>
     <string name="download_parallelism_title">Paralelna preuzimanja</string>
     <string name="download_parallelism_description">Preuzmite do 3 pjesme istovremeno. Više preuzimanja može povećati broj mrežnih pogrešaka.</string>
     <string name="download_shared_directory_warning">Koristite različite mape za preuzimanje za stabilnu i probnu verziju kako obje aplikacije ne bi pisale u iste datoteke.</string>

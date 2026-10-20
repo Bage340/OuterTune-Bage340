@@ -293,6 +293,12 @@
     <string name="playlist_library_empty">Questa playlist non contiene brani da aggiungere.</string>
     <string name="playlist_library_failed">Impossibile aggiungere i brani della playlist alla libreria.</string>
     <string name="playlist_library_in_progress">Aggiunta dei brani della playlist alla libreria…</string>
+    <string name="playlist_add_progress">Aggiunti %1$d brani su %2$d</string>
+    <string name="playlist_add_preparing">Preparazione dei brani…</string>
+    <string name="playlist_add_reconciling">Verifica delle modifiche alla playlist…</string>
+    <string name="playlist_add_failed">L’aggiunta è stata interrotta. I brani confermati sono stati conservati; controlla la playlist prima di riprovare.</string>
+    <string name="playlist_add_reconciliation_failed">Impossibile verificare la playlist. Sincronizzala prima di aggiungere nuovamente brani.</string>
+    <string name="playlist_add_busy">Questa playlist è già in fase di aggiornamento.</string>
     <string name="download_parallelism_title">Download paralleli</string>
     <string name="download_parallelism_description">Scarica fino a 3 brani alla volta. Un numero maggiore può aumentare gli errori di rete.</string>
     <string name="download_shared_directory_warning">Usa cartelle di download diverse per le versioni Stable e Preview, così le due app non scriveranno sugli stessi file.</string>

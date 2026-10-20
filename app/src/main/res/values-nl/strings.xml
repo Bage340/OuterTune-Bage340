@@ -284,6 +284,12 @@
     <string name="playlist_library_empty">Deze afspeellijst bevat geen nummers om toe te voegen.</string>
     <string name="playlist_library_failed">De nummers uit de afspeellijst konden niet worden toegevoegd aan de bibliotheek.</string>
     <string name="playlist_library_in_progress">Nummers uit de afspeellijst toevoegen aan de bibliotheek…</string>
+    <string name="playlist_add_progress">%1$d van %2$d nummers toegevoegd</string>
+    <string name="playlist_add_preparing">Nummers voorbereiden…</string>
+    <string name="playlist_add_reconciling">Wijzigingen in de afspeellijst controleren…</string>
+    <string name="playlist_add_failed">Het toevoegen is gestopt. Bevestigde nummers zijn behouden; controleer de afspeellijst voordat je het opnieuw probeert.</string>
+    <string name="playlist_add_reconciliation_failed">De afspeellijst kon niet worden gecontroleerd. Synchroniseer deze voordat je opnieuw nummers toevoegt.</string>
+    <string name="playlist_add_busy">Deze afspeellijst wordt al bijgewerkt.</string>
     <string name="download_parallelism_title">Parallelle downloads</string>
     <string name="download_parallelism_description">Download maximaal 3 nummers tegelijk. Meer downloads kunnen netwerkfouten veroorzaken.</string>
     <string name="download_shared_directory_warning">Gebruik aparte downloadmappen voor Stable en Preview, zodat beide apps niet naar dezelfde bestanden schrijven.</string>

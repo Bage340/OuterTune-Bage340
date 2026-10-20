@@ -1,4 +1,4 @@
-name: Build signed Preview APK
+name: Build signed Preview APK pair
 on:
   workflow_dispatch:
 
@@ -8,12 +8,15 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
           submodules: recursive
+
+      - name: Test release identity rejection gates
+        run: python3 scripts/test_release_identity_gate.py
 
       - name: set up JDK 21
         uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
@@ -28,59 +31,120 @@ jobs:
           set +o pipefail
           yes | /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --licenses
 
-      - name: Set up separate Preview signing key
+      - name: Set up existing separate signing keys
         shell: bash
         run: |
           set -euo pipefail
           test -n "$PREVIEW_KEYSTORE"
           test -n "$PREVIEW_KEYSTORE_PROPERTIES"
+          test -n "$KEYSTORE"
+          test -n "$KEYSTORE_PROPERTIES"
+          test "${PREVIEW_CERT_SHA256,,}" = '25f64fa07f67e341a5847286f7111d59f92d189255d0cf37b1283375f340bf63'
+          printf '%s' "$KEYSTORE" | base64 --decode > test.jks
+          printf '%s\n' "$KEYSTORE_PROPERTIES" > keystore.properties
           printf '%s' "$PREVIEW_KEYSTORE" | base64 --decode > preview.jks
           printf '%s\n' "$PREVIEW_KEYSTORE_PROPERTIES" > preview-keystore.properties
         env:
           PREVIEW_KEYSTORE: ${{ secrets.PREVIEW_KEYSTORE }}
           PREVIEW_KEYSTORE_PROPERTIES: ${{ secrets.PREVIEW_KEYSTORE_PROPERTIES }}
+          KEYSTORE: ${{ secrets.KEYSTORE }}
+          KEYSTORE_PROPERTIES: ${{ secrets.KEYSTORE_PROPERTIES }}
+          PREVIEW_CERT_SHA256: ${{ vars.PREVIEW_CERT_SHA256 }}
 
-      - name: Test and build minified Preview core Release APK
-        run: ./gradlew testPreviewCoreDebugUnitTest lintPreviewCoreRelease assemblePreviewCoreRelease --no-daemon --max-workers=2 --no-build-cache -DskipFormatKtlint
+      - name: Test both Core installation identities
+        timeout-minutes: 20
+        run: ./gradlew testStableCoreDebugUnitTest testPreviewCoreDebugUnitTest --max-workers=2 --no-build-cache -DskipFormatKtlint
 
-      - name: Verify signed test APK identity
+      - name: Lint both Core releases
+        timeout-minutes: 20
+        run: ./gradlew lintStableCoreRelease lintPreviewCoreRelease --max-workers=2 --no-build-cache -DskipFormatKtlint
+
+      - name: Build signed Preview Core test candidate
+        timeout-minutes: 20
+        run: ./gradlew assemblePreviewCoreRelease --max-workers=2 --no-build-cache -DskipFormatKtlint
+
+      - name: Record intermediate Preview source
+        run: git rev-parse HEAD > SOURCE_COMMIT.txt
+
+      - name: Upload intermediate Preview test candidate
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: OuterTune-0.11.1-v92-preview-intermediate-candidate
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            app/build/outputs/apk/previewCore/release/*universal*.apk
+            app/build/outputs/mapping/previewCoreRelease/
+            SOURCE_COMMIT.txt
+
+      - name: Build signed ordinary Core candidate
+        timeout-minutes: 20
+        run: ./gradlew assembleStableCoreRelease --max-workers=2 --no-build-cache -DskipFormatKtlint
+
+      - name: Verify both signed installation identities
         shell: bash
         run: |
           set -euo pipefail
-          APK="$(find app/build/outputs/apk/previewCore/release -name '*universal*.apk' -print -quit)"
-          test -n "$APK"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
           ZIPALIGN="$(find "$ANDROID_HOME/build-tools" -name zipalign -type f | sort -V | tail -n 1)"
-          "$ZIPALIGN" -c -P 16 -v 4 "$APK" > apk-alignment.txt
-          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee apk-signature.txt
-          SIGNER="$(sed -n 's/^.*certificate SHA-256 digest: //p' apk-signature.txt | tr -d ':' | tr 'A-F' 'a-f')"
-          test -n "$SIGNER"
-          test "${PREVIEW_CERT_SHA256,,}" = "$SIGNER"
-          test "$SIGNER" != '98de410a5f16c5743ca3885d4ded7850fab73730a99bfd67f5912a5d91f6b736'
-          "$AAPT" dump badging "$APK" | tee apk-badging.txt
-          grep -q "package: name='com.dd3boh.outertune.preview' versionCode='92' versionName='0.11.1'" apk-badging.txt
-          ! grep -qE 'application-debuggable|application-testOnly' apk-badging.txt
-          "$AAPT" dump xmltree "$APK" AndroidManifest.xml > apk-manifest.txt
-          ! grep -qE '(debuggable|testOnly).*0xffffffff' apk-manifest.txt
-          cp "$APK" OuterTune-Bage340-0.11.1-v92-preview.apk
-          sha256sum OuterTune-Bage340-0.11.1-v92-preview.apk | tee SHA256SUMS.txt
+          STABLE_CERT='98de410a5f16c5743ca3885d4ded7850fab73730a99bfd67f5912a5d91f6b736'
+          test "${PREVIEW_CERT_SHA256,,}" != "$STABLE_CERT"
+          : > SHA256SUMS.txt
+          for CHANNEL in stable preview; do
+            mapfile -t APKS < <(find "app/build/outputs/apk/${CHANNEL}Core/release" -name '*universal*.apk')
+            test "${#APKS[@]}" -eq 1
+            APK="${APKS[0]}"
+            PACKAGE=com.dd3boh.outertune
+            EXPECTED_CERT="$STABLE_CERT"
+            ASSET=OuterTune-Bage340-0.11.1-v92-stable-core.apk
+            if [ "$CHANNEL" = preview ]; then
+              PACKAGE=com.dd3boh.outertune.preview
+              EXPECTED_CERT="${PREVIEW_CERT_SHA256,,}"
+              ASSET=OuterTune-Bage340-0.11.1-v92-preview.apk
+            fi
+            "$ZIPALIGN" -c -P 16 -v 4 "$APK" > "${CHANNEL}-alignment.txt"
+            "$APKSIGNER" verify --verbose --print-certs "$APK" > "${CHANNEL}-signature.txt"
+            mapfile -t SIGNERS < <(sed -n 's/^.*certificate SHA-256 digest: //p' "${CHANNEL}-signature.txt" | tr -d ':' | tr 'A-F' 'a-f')
+            test "${#SIGNERS[@]}" -eq 1
+            test "${SIGNERS[0]}" = "$EXPECTED_CERT"
+            "$AAPT" dump badging "$APK" > "${CHANNEL}-badging.txt"
+            grep -q "package: name='$PACKAGE' versionCode='92' versionName='0.11.1'" "${CHANNEL}-badging.txt"
+            if grep -qE 'application-debuggable|application-testOnly' "${CHANNEL}-badging.txt"; then
+              echo 'Refusing a debuggable or test-only candidate' >&2
+              exit 1
+            fi
+            "$AAPT" dump xmltree "$APK" AndroidManifest.xml > "${CHANNEL}-manifest.txt"
+            if grep -qE '(debuggable|testOnly).*0xffffffff' "${CHANNEL}-manifest.txt"; then
+              echo 'Refusing enabled debug/test-only manifest flags' >&2
+              exit 1
+            fi
+            cp "$APK" "$ASSET"
+            sha256sum "$ASSET" >> SHA256SUMS.txt
+          done
           git rev-parse HEAD > SOURCE_COMMIT.txt
         env:
           PREVIEW_CERT_SHA256: ${{ vars.PREVIEW_CERT_SHA256 }}
 
-      - name: Upload signed test APKs
+      - name: Upload verified signed Preview APK pair
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: OuterTune-Bage340-0.11.1-v92-preview
+          name: OuterTune-Bage340-0.11.1-v92-preview-pair
           if-no-files-found: error
           retention-days: 14
           path: |
             OuterTune-Bage340-0.11.1-v92-preview.apk
-            apk-signature.txt
-            apk-badging.txt
-            apk-alignment.txt
-            apk-manifest.txt
+            OuterTune-Bage340-0.11.1-v92-stable-core.apk
+            *-signature.txt
+            *-badging.txt
+            *-alignment.txt
+            *-manifest.txt
             SHA256SUMS.txt
             SOURCE_COMMIT.txt
             app/build/outputs/mapping/previewCoreRelease/
+            app/build/outputs/mapping/stableCoreRelease/
+
+      - name: Remove temporary signing material
+        if: always()
+        shell: bash
+        run: rm -f -- test.jks preview.jks keystore.properties preview-keystore.properties

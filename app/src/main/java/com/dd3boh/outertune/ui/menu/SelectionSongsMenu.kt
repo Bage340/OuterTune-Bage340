@@ -21,7 +21,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -76,9 +75,10 @@ fun SelectionMediaMetadataMenu(
         mutableStateOf(selection.isNotEmpty() && selection.all { it.liked })
     }
 
-    var downloadState by remember {
-        mutableIntStateOf(Download.STATE_STOPPED)
+    var downloadDates by remember {
+        mutableStateOf(emptyList<LocalDateTime?>())
     }
+    val downloadState = getDownloadState(downloadDates)
 
     var showChooseQueueDialog by rememberSaveable {
         mutableStateOf(false)
@@ -97,7 +97,7 @@ fun SelectionMediaMetadataMenu(
             val selection = selection.filterNot { it.isLocal }
             if (selection.isEmpty()) return@LaunchedEffect
             downloadUtil.downloads.collect { downloads ->
-                downloadState = getDownloadState(selection.map { downloads[it.id] })
+                downloadDates = selection.map { downloads[it.id] }
             }
         }
     }
@@ -219,7 +219,7 @@ fun SelectionMediaMetadataMenu(
 
         val cancelDownload = downloadState == Download.STATE_QUEUED || downloadState == Download.STATE_DOWNLOADING
         DownloadGridMenu(
-            state = downloadState,
+            localDateTimes = downloadDates,
             onDownload = {
                 val songs = selection.filterNot { it.isLocal }
                 downloadUtil.download(songs)

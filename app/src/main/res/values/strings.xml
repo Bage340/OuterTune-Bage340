@@ -363,4 +363,10 @@ We recycle translations from upstream, they are pulled periodically. -->
     <string name="transfer_exported">Export complete</string>
     <string name="transfer_imported">Imported %1$d new tracks and %2$d playlist entries</string>
     <string name="transfer_failed">Transfer failed</string>
+    <string name="playlist_add_progress">Added %1$d of %2$d songs</string>
+    <string name="playlist_add_preparing">Preparing songs…</string>
+    <string name="playlist_add_reconciling">Checking playlist changes…</string>
+    <string name="playlist_add_failed">Addition stopped. Confirmed songs have been kept; check the playlist before retrying.</string>
+    <string name="playlist_add_reconciliation_failed">Could not check the playlist. Sync it before adding again.</string>
+    <string name="playlist_add_busy">This playlist is already being updated.</string>
 </resources>

@@ -14,6 +14,29 @@ import org.robolectric.annotation.Config
 @Config(application = Application::class, sdk = [35])
 class BundledPlayerCipherConfigTest {
     @Test
+    fun playerObservedOnPhoneOnOctober14HasItsOwnCipherAndTimestamp() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val table = context.assets.open("player_configs.json").bufferedReader().use { JSONObject(it.readText()) }
+        assertEquals(
+            "The phone's 21090930 player needs its matching signature, n transform and timestamp",
+            PlayerCipherConfig("RG", listOf(5, 5449), "xa", 20738),
+            PlayerCipherConfigStore.parse(table)["21090930"],
+        )
+    }
+
+    @Test
+    fun rotatedPlayerObservedInTheEveningHasItsOwnCipherAndTimestamp() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val table = context.assets.open("player_configs.json").bufferedReader().use { JSONObject(it.readText()) }
+        val configs = PlayerCipherConfigStore.parse(table)
+        assertEquals(
+            "The observed ec429320 player must not reuse a different player's cipher",
+            PlayerCipherConfig("lF", listOf(40, 5835), "Ay", 20733),
+            configs["ec429320"],
+        )
+    }
+
+    @Test
     fun currentPlayerCanUseTheBundledWebViewFallback() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val table = context.assets.open("player_configs.json").bufferedReader().use { JSONObject(it.readText()) }
@@ -25,7 +48,7 @@ class BundledPlayerCipherConfigTest {
         assertEquals("bo", active.getString("nClass"))
         assertEquals("df6bd35f", active.getJSONArray("aliases").getString(0))
         val configs = PlayerCipherConfigStore.parse(table)
-        assertEquals(PlayerCipherConfig("rb", listOf(2, 3435), "bo"), configs["5203c085"])
+        assertEquals(PlayerCipherConfig("rb", listOf(2, 3435), "bo", 20732), configs["5203c085"])
         assertEquals(configs["5203c085"], configs["df6bd35f"])
     }
 

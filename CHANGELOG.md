@@ -1,11 +1,53 @@
 # Changelog
 
-User-facing highlights for the accepted `0.11.1 v92` Stable release. This is
+> Candidate status (2026-10-20): B3 download/network acceptance is complete;
+> B4 playlist account acceptance and delivery of a newly verified APK pair remain pending. Historical scanner acceptance
+> does not cover these changes. See [WORK_PLAN](docs/WORK_PLAN.md) for actual evidence,
+> pending checks and the two-Core Preview delivery mode.
+
+User-facing highlights for the ongoing `0.11.1 v92` Preview iteration. This is
 not a commit-by-commit log. Phone acceptance is tracked separately in
 [docs/PHONE_TEST_PLAN.md](docs/PHONE_TEST_PLAN.md); automated checks do not
 replace every case in that checklist.
 
-## 0.11.1 v92 — Stable
+## 0.11.1 v92 — Preview
+
+- Maintain two universal Core APKs in one prerelease: the existing ordinary
+  Stable installation identity and the separate Preview test identity. Keep
+  versionCode 92, both signing keys and the historical tag. Stable publication
+  was withdrawn at the owner's request on October 12.
+- Support the observed rotated web players, use the matching signature
+  timestamp, reject failed throttling-parameter transforms, and provide the
+  same decipher fallback for direct stream URLs.
+- Reuse optional stream preparation across retry passes, retire failed or
+  cancelled cipher windows, and cancel owned HTTP calls promptly. Keep
+  connectivity accurate when the default network changes.
+- Bound download ranges by the pinned format length and reject short or
+  mismatched HTTP responses instead of accepting incomplete offline audio.
+  Three matched full-network control downloads improved from a 100.268-second
+  median to 1.410 seconds on the tested route/format; this is not a universal
+  speed guarantee. All three control files passed offline seek/end-of-track;
+  interrupted process restart retained its prefix and resumed the exact remainder.
+  Parallel limit 3 showed three overlapping audio transfers; live 403 recovered
+  through a fresh stream. See [B3 acceptance](docs/V92_B3_RANGE_ACCEPTANCE_2026-10-20.md).
+- Bound stream-resolution attempts by one shared deadline and cancel synchronous
+  extractor HTTP work when its owner stops. Reject untrusted playback-tracking
+  origins and prevent account credentials from following redirects to other origins.
+- Guard new playback-queue IDs against collisions, keep queue pruning and metadata
+  updates in one transaction, and preserve stored queues when service teardown
+  precedes initialization. Local database regressions cover rollback, ordered
+  duplicate entries and the distinction between unloaded and intentionally empty queues.
+- Add remote playlist songs in bounded ordered batches, retain acknowledged
+  progress, expose preparation/addition/checking progress and cancellation,
+  and validate target membership identities before reporting success.
+- Recheck that the selected playlist remains editable before sending or saving
+  an addition. Refuse incomplete or ambiguous source membership identities, while
+  preserving repeated songs with distinct memberships. In playlist browsing,
+  reject incomplete/repeated continuation pages and serialize page requests.
+
+Device-only checks for these network and playlist changes remain tracked in
+the linked issues until actual phone verification. Earlier scanner acceptance
+below refers to the October 12 scanner repair, not a new network throughput test.
 
 - Recover access to saved scan folders through Android's folder picker when
   the current app has no SAF grant, including restored settings. Preserve the

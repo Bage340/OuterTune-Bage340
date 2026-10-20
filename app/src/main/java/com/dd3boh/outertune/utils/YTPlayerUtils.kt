@@ -9,6 +9,7 @@
 package com.dd3boh.outertune.utils
 
 import android.net.ConnectivityManager
+import android.net.Uri
 import android.util.Log
 import androidx.media3.common.PlaybackException
 import com.dd3boh.outertune.constants.AudioQuality
@@ -16,13 +17,14 @@ import com.dd3boh.outertune.utils.YTPlayerUtils.MAIN_CLIENT
 import com.dd3boh.outertune.utils.YTPlayerUtils.STREAM_CLIENTS
 import com.dd3boh.outertune.utils.YTPlayerUtils.validateStatus
 import com.dd3boh.outertune.utils.cipher.SignatureCipherManager
+import com.dd3boh.outertune.utils.cipher.PlayerJsFetcher
+import com.dd3boh.outertune.utils.cipher.awaitResponse
 import com.dd3boh.outertune.utils.potoken.PoTokenGenerator
 import com.dd3boh.outertune.utils.potoken.PoTokenResult
 import com.zionhuang.innertube.NewPipeUtils
 import com.zionhuang.innertube.YouTube
 import com.zionhuang.innertube.models.YouTubeClient
 import com.zionhuang.innertube.models.YouTubeClient.Companion.ANDROID_VR_1_43_32
-import com.zionhuang.innertube.models.YouTubeClient.Companion.ANDROID_VR_1_65_10
 import com.zionhuang.innertube.models.YouTubeClient.Companion.ANDROID_VR_NO_AUTH
 import com.zionhuang.innertube.models.YouTubeClient.Companion.IOS
 import com.zionhuang.innertube.models.YouTubeClient.Companion.ORIGIN_YOUTUBE_MUSIC
@@ -32,7 +34,12 @@ import com.zionhuang.innertube.models.YouTubeClient.Companion.VISIONOS
 import com.zionhuang.innertube.models.YouTubeClient.Companion.WEB_REMIX
 import com.zionhuang.innertube.models.response.PlayerResponse
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
 object YTPlayerUtils {
@@ -96,7 +103,6 @@ object YTPlayerUtils {
     private val STREAM_CLIENTS: Array<YouTubeClient> = arrayOf(
         // First on purpose: its urls play a track through, while the others get cut off partway.
         VISIONOS,
-        ANDROID_VR_1_65_10,
         ANDROID_VR_1_43_32,
         WEB_REMIX,
         TVHTML5,
@@ -207,34 +213,54 @@ object YTPlayerUtils {
         clientStartIndex: Int = 0,
         rejectedClient: String? = null,
         requiredItag: Int? = null,
+    ): Result<PlaybackData> = retryPlaybackResolution(1, clientStartIndex, createWebPreparation(videoId)) { index, preparation ->
+        playerResponseForPlaybackAttempt(
+            videoId, playlistId, audioQuality, connectivityManager, index,
+            rejectedClient, requiredItag, preparation,
+        )
+    }
+
+    private fun createWebPreparation(videoId: String) = WebPlayerPreparation(
+        timestampSource = { getSignatureTimestampOrNull(videoId) },
+        tokenSource = { getWebClientPoTokenOrNull(videoId, it) },
+    )
+
+    private suspend fun playerResponseForPlaybackAttempt(
+        videoId: String,
+        playlistId: String?,
+        audioQuality: AudioQuality,
+        connectivityManager: ConnectivityManager,
+        clientStartIndex: Int,
+        rejectedClient: String?,
+        requiredItag: Int?,
+        preparation: WebPlayerPreparation,
     ): Result<PlaybackData> = runCatching {
-        Log.d(TAG, "Playback info requested: $videoId")
+        Log.d(TAG, "stage=stream_resolution event=requested")
 
         // Required for some clients to get working streams, but not forced for MAIN_CLIENT: its
         // response is needed even when its streams won't work, so this is allowed to be null.
-        val signatureTimestamp = getSignatureTimestampOrNull(videoId)
+        val signatureTimestamp = preparation.signatureTimestamp()
 
         val isLoggedIn = YouTube.cookie != null && !YouTube.dataSyncId.isNullOrBlank()
         // The streaming (GVS) token is minted against this and the stream url is then fetched by a
         // session identifying itself with visitorData, so this has to be visitorData for both
         // signed-in and signed-out sessions. Binding it to dataSyncId while requests carry
         // visitorData is honoured for roughly the first minute of a track and refused after that.
-        val sessionId = YouTube.visitorData
-
-        Log.d(TAG, "[$videoId] signatureTimestamp: $signatureTimestamp, isLoggedIn: $isLoggedIn, " +
+        Log.d(TAG, "signatureTimestamp: $signatureTimestamp, isLoggedIn: $isLoggedIn, " +
                 "dataSyncId present: ${!YouTube.dataSyncId.isNullOrBlank()} (len=${YouTube.dataSyncId?.length ?: 0}), " +
                 "visitorData present: ${!YouTube.visitorData.isNullOrBlank()}")
 
-        val (webPlayerPot, webStreamingPot) = getWebClientPoTokenOrNull(videoId, sessionId)?.let {
-            Pair(it.playerRequestPoToken, it.streamingDataPoToken)
-        } ?: Pair(null, null).also {
-            Log.w(TAG, "[$videoId] No po token")
+        val webPoToken = preparation.poToken { YouTube.visitorData }
+        if (webPoToken == null) {
+            Log.w(TAG, "No po token")
         }
 
         val mainPlayerResult =
-            YouTube.player(videoId, playlistId, MAIN_CLIENT, signatureTimestamp, webPlayerPot)
+            YouTube.player(videoId, playlistId, MAIN_CLIENT, signatureTimestamp,
+                webPoToken.forVisitor(YouTube.visitorData)?.playerRequestPoToken)
         mainPlayerResult.exceptionOrNull()?.let {
-            Log.w(TAG, "[$videoId] [${MAIN_CLIENT.clientName}] metadata request failed: ${it.javaClass.simpleName}")
+            if (it is CancellationException) throw it
+            Log.w(TAG, "[${MAIN_CLIENT.clientName}] metadata request failed: ${it.javaClass.simpleName}")
         }
         val mainPlayerResponse = mainPlayerResult.getOrNull()
 
@@ -257,7 +283,7 @@ object YTPlayerUtils {
                 continue
             }
             if (client.clientName == "WEB_REMIX" && hasRecentWebRemixFailure(videoId)) {
-                Log.d(TAG, "[$videoId] skipping WEB_REMIX after a rejected stream")
+                Log.d(TAG, "skipping WEB_REMIX after a rejected stream")
                 diagnostics += StreamClientDiagnostic(
                     clientName = client.clientName,
                     status = "SKIPPED",
@@ -272,12 +298,15 @@ object YTPlayerUtils {
             val playerResult = if (client == MAIN_CLIENT) {
                 mainPlayerResult
             } else {
-                YouTube.player(videoId, playlistId, client, signatureTimestamp, webPlayerPot)
+                YouTube.player(videoId, playlistId, client, signatureTimestamp,
+                    webPoToken.forVisitor(YouTube.visitorData)?.playerRequestPoToken)
             }
+            currentCoroutineContext().ensureActive()
+            playerResult.exceptionOrNull()?.let { if (it is CancellationException) throw it }
             val streamPlayerResponse = playerResult.getOrNull()
             if (streamPlayerResponse == null) {
                 val errorType = playerResult.exceptionOrNull()?.javaClass?.simpleName ?: "unknown error"
-                Log.w(TAG, "[$videoId] [${client.clientName}] player request failed: $errorType")
+                Log.w(TAG, "[${client.clientName}] player request failed: $errorType")
                 diagnostics += StreamClientDiagnostic(
                     clientName = client.clientName,
                     status = "REQUEST_ERROR",
@@ -289,9 +318,9 @@ object YTPlayerUtils {
                 continue
             }
 
-            Log.d(TAG, "[$videoId] stream client: ${client.clientName}, " +
+            Log.d(TAG, "stream client: ${client.clientName}, " +
                     "playabilityStatus: ${streamPlayerResponse.playabilityStatus.let {
-                        it.status + (it.reason?.let { " - $it" } ?: "")
+                        it.status + (it.reason?.let { " - ${sanitizeDiagnostic(it)}" } ?: "")
                     }}")
 
             val playabilityStatus = streamPlayerResponse.playabilityStatus
@@ -327,6 +356,7 @@ object YTPlayerUtils {
             for (format in formats) {
                 var streamUrl = findUrlOrNull(format, videoId) ?: continue
                 builtAnyUrl = true
+                val webStreamingPot = webPoToken.forVisitor(YouTube.visitorData)?.streamingDataPoToken
                 if (client.useWebPoTokens && webStreamingPot != null) {
                     streamUrl += "&pot=$webStreamingPot"
                 }
@@ -363,7 +393,7 @@ object YTPlayerUtils {
 
         val selected = resolvedStream ?: run {
             val summary = diagnosticsSummary(diagnostics)
-            Log.e(TAG, "[$videoId] no validated stream: $summary")
+            Log.e(TAG, "no validated stream: $summary")
             throw PlaybackException(
                 "No validated stream\n$summary",
                 null,
@@ -371,7 +401,7 @@ object YTPlayerUtils {
             )
         }
         val metadataResponse = mainPlayerResponse ?: selected.playerResponse
-        Log.i(TAG, "[$videoId] resolved ${selected.clientName} itag=${selected.format.itag}")
+        Log.i(TAG, "resolved ${selected.clientName} itag=${selected.format.itag}")
 
         PlaybackData(
             audioConfig = metadataResponse.playerConfig?.audioConfig,
@@ -401,27 +431,66 @@ object YTPlayerUtils {
     ): Result<PlaybackData> {
         require(attempts > 0) { "attempts must be positive" }
         val startIndex = STREAM_CLIENTS.indexOfFirst { it.clientName == rejectedClient } + 1
-        var result: Result<PlaybackData>? = null
-        for (attempt in 1..attempts) {
-            if (attempt > 1) {
-                kotlinx.coroutines.delay(250L * (attempt - 1))
-            }
-            result = playerResponseForPlayback(
-                videoId = videoId,
-                playlistId = playlistId,
-                audioQuality = audioQuality,
-                connectivityManager = connectivityManager,
-                clientStartIndex = startIndex + attempt - 1,
-                rejectedClient = rejectedClient,
-                requiredItag = requiredItag,
-            )
-            if (result.isSuccess) return result
-            Log.w(
-                TAG,
-                "[$videoId] stream resolution failed: ${result.exceptionOrNull()?.message}; retry $attempt/$attempts"
+        return retryPlaybackResolution(attempts, startIndex, createWebPreparation(videoId)) { clientIndex, preparation ->
+            playerResponseForPlaybackAttempt(
+                videoId, playlistId, audioQuality, connectivityManager, clientIndex,
+                rejectedClient, requiredItag, preparation,
             )
         }
-        return checkNotNull(result)
+    }
+
+    internal suspend fun retryPlaybackResolution(
+        attempts: Int,
+        startIndex: Int,
+        preparation: WebPlayerPreparation,
+        timeoutMillis: Long = 90_000,
+        resolve: suspend (Int, WebPlayerPreparation) -> Result<PlaybackData>,
+    ): Result<PlaybackData> {
+        require(attempts > 0) { "attempts must be positive" }
+        require(timeoutMillis > 0) { "timeoutMillis must be positive" }
+        currentCoroutineContext().ensureActive()
+        val resolutionStartedAt = System.nanoTime()
+        var outcome = "failed"
+        Log.i(TAG, "stage=stream_resolution event=started session=${preparation.diagnosticId} " +
+            "attemptLimit=$attempts budgetMs=$timeoutMillis")
+        return try {
+            val resolved = withTimeout(timeoutMillis) {
+                var result: Result<PlaybackData>? = null
+                for (attempt in 1..attempts) {
+                    currentCoroutineContext().ensureActive()
+                    if (attempt > 1) {
+                        kotlinx.coroutines.delay(250L * (attempt - 1))
+                    }
+                    val startedAt = System.nanoTime()
+                    Log.i(TAG, "stage=stream_resolution event=attempt_started session=${preparation.diagnosticId} " +
+                        "attempt=$attempt/$attempts")
+                    result = resolve(startIndex + attempt - 1, preparation)
+                    currentCoroutineContext().ensureActive()
+                    result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+                    Log.i(
+                        TAG,
+                        "stage=stream_resolution event=attempt_finished session=${preparation.diagnosticId} " +
+                            "success=${result.isSuccess} attempt=$attempt/$attempts " +
+                            "elapsedMs=${(System.nanoTime() - startedAt) / 1_000_000}"
+                    )
+                    if (result.isSuccess) return@withTimeout result
+                }
+                checkNotNull(result)
+            }
+            outcome = if (resolved.isSuccess) "success" else "failed"
+            resolved
+        } catch (timeout: TimeoutCancellationException) {
+            outcome = "cancelled"
+            currentCoroutineContext().ensureActive()
+            outcome = "timed_out"
+            Result.failure(IOException("Stream resolution timed out", timeout))
+        } catch (cancelled: CancellationException) {
+            outcome = "cancelled"
+            throw cancelled
+        } finally {
+            Log.i(TAG, "stage=stream_resolution event=finished session=${preparation.diagnosticId} " +
+                "outcome=$outcome elapsedMs=${(System.nanoTime() - resolutionStartedAt) / 1_000_000}")
+        }
     }
 
     internal fun streamClientsForAttempt(startIndex: Int, rejectedClient: String?): List<YouTubeClient> {
@@ -445,8 +514,9 @@ object YTPlayerUtils {
         // Include the web player integrity fields because omitting the player PoToken may
         // cause the request to return UNPLAYABLE.
         val signatureTimestamp = getSignatureTimestampOrNull(videoId)
-        val webPlayerPot = getWebClientPoTokenOrNull(videoId, YouTube.visitorData)?.playerRequestPoToken
-        return YouTube.player(videoId, playlistId, WEB_REMIX, signatureTimestamp, webPlayerPot)
+        val webPoToken = getWebClientPoTokenOrNull(videoId, YouTube.visitorData)
+        return YouTube.player(videoId, playlistId, WEB_REMIX, signatureTimestamp,
+            webPoToken.forVisitor(YouTube.visitorData)?.playerRequestPoToken)
     }
 
     private fun findFormats(
@@ -476,7 +546,9 @@ object YTPlayerUtils {
      * If this returns true the url is likely to work.
      * If this returns false the url might cause an error during playback.
      */
-    private fun validateStatus(url: String, headers: Map<String, String>): StreamValidationResult {
+    private suspend fun validateStatus(url: String, headers: Map<String, String>): StreamValidationResult {
+        currentCoroutineContext().ensureActive()
+        val startedAt = System.nanoTime()
         try {
             // googlevideo often rejects HEAD with 403 even when the stream plays; validate with a
             // tiny ranged GET instead, which is how the player actually fetches the media.
@@ -484,12 +556,15 @@ object YTPlayerUtils {
                 .header("Range", "bytes=0-0")
                 .url(url)
             headers.forEach { (name, value) -> requestBuilder.header(name, value) }
-            httpClient.newCall(requestBuilder.build()).execute().use { response ->
+            return httpClient.newCall(requestBuilder.build()).awaitResponse { response ->
                 if (!response.isSuccessful) {
                     Log.w(TAG, "stream validation failed: HTTP ${response.code}")
                 }
-                return StreamValidationResult(httpCode = response.code)
+                Log.d(TAG, "stage=stream_validation elapsedMs=${(System.nanoTime() - startedAt) / 1_000_000} http=${response.code}")
+                StreamValidationResult(httpCode = response.code)
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w(TAG, "stream validation failed: ${e.javaClass.simpleName}")
             return StreamValidationResult(errorType = e.javaClass.simpleName)
@@ -497,14 +572,22 @@ object YTPlayerUtils {
     }
 
     // Reports exceptions; returns null on failure.
-    private fun getSignatureTimestampOrNull(
+    private suspend fun getSignatureTimestampOrNull(
         videoId: String
     ): Int? {
-        return NewPipeUtils.getSignatureTimestamp(videoId)
-            .onFailure {
-                reportException(it)
-            }
-            .getOrNull()
+        currentCoroutineContext().ensureActive()
+        val startedAt = System.nanoTime()
+        val result = NewPipeUtils.getSignatureTimestamp(videoId)
+        currentCoroutineContext().ensureActive()
+        result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+        result.getOrNull()?.let {
+            Log.d(TAG, "stage=signature_timestamp source=extractor elapsedMs=${(System.nanoTime() - startedAt) / 1_000_000}")
+            return it
+        }
+        val fallback = PlayerJsFetcher.getSignatureTimestamp(videoId)
+        Log.d(TAG, "stage=signature_timestamp source=observed_player success=${fallback != null} " +
+            "elapsedMs=${(System.nanoTime() - startedAt) / 1_000_000}")
+        return fallback
     }
 
     /**
@@ -513,31 +596,46 @@ object YTPlayerUtils {
      * @param videoId the id of the video [format] belongs to
      * @return the stream URL, or null if it could not be resolved; any error is reported, not thrown
      */
-    private suspend fun findUrlOrNull(
+    internal suspend fun findUrlOrNull(
         format: PlayerResponse.StreamingData.Format,
-        videoId: String
+        videoId: String,
+        newPipe: suspend (PlayerResponse.StreamingData.Format, String) -> Result<String> = { source, id -> NewPipeUtils.getStreamUrl(source, id) },
+        signatureFallback: suspend (String, String) -> String? = SignatureCipherManager::deobfuscateStreamUrl,
+        directFallback: suspend (String, String) -> String? = SignatureCipherManager::transformDirectStreamUrl,
     ): String? {
-        val npResult = NewPipeUtils.getStreamUrl(format, videoId)
-        npResult.getOrNull()?.let { return it }
+        currentCoroutineContext().ensureActive()
+        val directUrl = format.url
+        val signatureCipher = format.signatureCipher
+        val originalUrl = directUrl ?: signatureCipher?.let {
+            Uri.parse("https://cipher.invalid/?$it").getQueryParameter("url")
+        }
+        directUrl?.let { if (!SignatureCipherManager.hasNParam(it)) return it }
+        val startedAt = System.nanoTime()
+        val npResult = newPipe(format, videoId)
+        currentCoroutineContext().ensureActive()
+        npResult.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+        npResult.getOrNull()?.let {
+            if (SignatureCipherManager.hasValidNTransform(originalUrl, it)) {
+                Log.d(TAG, "stage=stream_cipher source=extractor elapsedMs=${(System.nanoTime() - startedAt) / 1_000_000}")
+                return it
+            }
+        }
 
         // fallback for cipher formats: deobfuscate in a WebView (see SignatureCipherManager)
-        val signatureCipher = format.signatureCipher
-        if (signatureCipher != null) {
-            val url = SignatureCipherManager.deobfuscateStreamUrl(signatureCipher, videoId)
-            if (url != null) return url
+        val url = when {
+            directUrl != null -> directFallback(directUrl, videoId)
+            signatureCipher != null -> signatureFallback(signatureCipher, videoId)
+            else -> null
         }
-
-        npResult.exceptionOrNull()?.let {
-            Log.e(TAG, "[$videoId] getStreamUrl failed (itag=${format.itag}, hasUrl=${format.url != null}, hasCipher=${format.signatureCipher != null})", it)
-            reportException(it)
-        }
-        return null
+        Log.d(TAG, "stage=stream_cipher source=webview success=${url != null} " +
+            "elapsedMs=${(System.nanoTime() - startedAt) / 1_000_000}")
+        return url
     }
 
     // Reports exceptions; returns null on failure.
     private suspend fun getWebClientPoTokenOrNull(videoId: String, visitorData: String?): PoTokenResult? {
         if (visitorData == null) {
-            Log.d(TAG, "[$videoId] visitorData is null")
+            Log.d(TAG, "visitorData is null")
             return null
         }
         try {

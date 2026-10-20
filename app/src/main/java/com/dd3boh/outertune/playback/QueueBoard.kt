@@ -279,6 +279,7 @@ class QueueBoard(
         } else {
             // add entirely new queue
             // Precondition(s): radio queues never include local songs
+            val queueId = QueueEntity.generateQueueId(masterQueues.mapTo(mutableSetOf()) { it.id })
             if (masterQueues.size >= maxQueues) {
                 deleteQueue(masterQueues.first())
             }
@@ -288,7 +289,7 @@ class QueueBoard(
             }
 
             val newQueue = MultiQueueObject(
-                QueueEntity.generateQueueId(),
+                queueId,
                 title,
                 q,
                 false,

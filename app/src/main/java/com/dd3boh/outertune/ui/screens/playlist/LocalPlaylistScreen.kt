@@ -59,7 +59,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,6 +77,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -153,6 +154,7 @@ import kotlinx.coroutines.withContext
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import kotlin.math.roundToInt
+import java.time.LocalDateTime
 
 @OptIn(ExperimentalMaterial3Api::class, FlowPreview::class)
 @Composable
@@ -690,16 +692,18 @@ fun LocalPlaylistHeader(
     }
 
     val downloadUtil = LocalDownloadUtil.current
-    var downloadState by remember {
-        mutableIntStateOf(Download.STATE_STOPPED)
+    var downloadDates by remember {
+        mutableStateOf(emptyList<LocalDateTime?>())
     }
+    val downloadState = getDownloadState(downloadDates)
+    val cancelDownloadLabel = stringResource(android.R.string.cancel)
 
     LaunchedEffect(songs) {
         val remoteSongs = songs.filterNot { it.song.song.isLocal }
-        downloadState = Download.STATE_STOPPED
+        downloadDates = emptyList()
         if (remoteSongs.isEmpty()) return@LaunchedEffect
         downloadUtil.downloads.collect { downloads ->
-            downloadState = getDownloadState(remoteSongs.map { downloads[it.song.id] })
+            downloadDates = remoteSongs.map { downloads[it.song.id] }
         }
     }
 
@@ -800,6 +804,18 @@ fun LocalPlaylistHeader(
                             }
 
                             Download.STATE_QUEUED, Download.STATE_DOWNLOADING -> {
+                                if (downloadDates.any { getDownloadState(it) == Download.STATE_STOPPED }) {
+                                    IconButton(
+                                        onClick = {
+                                            downloadUtil.download(songs.map { it.song.toMediaMetadata() })
+                                        }
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Download,
+                                            contentDescription = stringResource(R.string.action_download),
+                                        )
+                                    }
+                                }
                                 IconButton(
                                     onClick = {
                                         downloadUtil.removeDownloads(songs.filterNot { it.song.song.isLocal }.map { it.song.id }, cancelOnly = true)
@@ -808,6 +824,7 @@ fun LocalPlaylistHeader(
                                     CircularProgressIndicator(
                                         strokeWidth = 2.dp,
                                         modifier = Modifier.size(24.dp)
+                                            .semantics { contentDescription = cancelDownloadLabel }
                                     )
                                 }
                             }

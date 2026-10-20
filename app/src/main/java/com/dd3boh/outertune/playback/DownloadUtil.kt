@@ -91,7 +91,7 @@ class DownloadUtil @Inject constructor(
         CacheDataSource.Factory()
             .setCache(playerCache)
             .setUpstreamDataSourceFactory(
-                OkHttpDataSource.Factory(
+                checkedDownloadHttpFactory(OkHttpDataSource.Factory(
                     OkHttpClient.Builder()
                         .proxy(YouTube.proxy)
                         .addNetworkInterceptor { chain ->
@@ -105,6 +105,7 @@ class DownloadUtil @Inject constructor(
                         }
                         .build()
                 )
+                    .setTransferListener(DownloadTransferMetrics()))
             )
     ) { dataSpec ->
         val mediaId = dataSpec.key ?: error("No media id")
@@ -112,7 +113,7 @@ class DownloadUtil @Inject constructor(
             val caches = listOf(playerCache, downloadCache)
             val legacyFormat = runBlocking { database.format(mediaId).first() }
             val pinned = cachedStreamRepresentation(mediaId, caches, legacyFormat)
-            if (pinned != null) pinStreamRepresentation(mediaId, caches, pinned, legacyFormat)
+            if (pinned != null) pinStreamRepresentation(mediaId, caches, pinned, legacyFormat, recordContentLength = true)
             val contentLength = playerCache.getContentMetadata(mediaId)
                 .get(ContentMetadata.KEY_CONTENT_LENGTH, -1L)
             val cachedRangeLength = requiredCachedStreamLength(dataSpec.length, dataSpec.position, contentLength)
@@ -125,8 +126,8 @@ class DownloadUtil @Inject constructor(
                 if (representation == null || (pinned != null && !compatibleStreamRepresentations(pinned, representation))) {
                     songUrlCache.invalidate(mediaId)
                 } else {
-                    pinStreamRepresentation(mediaId, caches, representation, legacyFormat)
-                    return@withStreamRepresentationLock dataSpec.withResolvedStream(cachedStream)
+                    pinStreamRepresentation(mediaId, caches, representation, legacyFormat, recordContentLength = true)
+                    return@withStreamRepresentationLock dataSpec.withResolvedDownloadStream(cachedStream, pinnedStreamContentLength(playerCache, mediaId).takeIf { it > 0 })
                 }
             }
 
@@ -141,7 +142,7 @@ class DownloadUtil @Inject constructor(
             }.getOrThrow()
             val format = playbackData.format
             val representation = CachedStreamRepresentation(format.itag, canonicalStreamMimeType(format.mimeType), format.contentLength)
-            pinStreamRepresentation(mediaId, caches, representation, legacyFormat)
+            pinStreamRepresentation(mediaId, caches, representation, legacyFormat, recordContentLength = true)
 
             format.contentLength?.let { contentLength ->
                 database.query {
@@ -170,7 +171,7 @@ class DownloadUtil @Inject constructor(
                 expiresInSeconds = playbackData.streamExpiresInSeconds,
                 representation = representation,
             )
-            dataSpec.withResolvedStream(stream)
+            dataSpec.withResolvedDownloadStream(stream, pinnedStreamContentLength(playerCache, mediaId).takeIf { it > 0 })
         }
     }
     val downloadNotificationHelper = DownloadNotificationHelper(context, ExoDownloadService.CHANNEL_ID)
@@ -496,6 +497,10 @@ class DownloadUtil @Inject constructor(
                     download: Download,
                     finalException: Exception?
                 ) {
+                    Log.i(TAG, "stage=download_state state=${download.state} paused=${downloadManager.downloadsPaused} " +
+                        "requirements=${downloadManager.notMetRequirements} bytes=${download.bytesDownloaded} " +
+                        "contentLength=${download.contentLength} stopReason=${download.stopReason} " +
+                        "error=${finalException?.javaClass?.simpleName ?: "none"}")
                     reservedDownloadIds.remove(download.request.id)
                     downloadScope.launch {
                         registryMutex.withLock {

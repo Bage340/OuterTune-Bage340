@@ -1,3 +1,10 @@
+> **Архив / историческое свидетельство.** Этот документ описывает свою дату
+> и исходники; он не задаёт нынешнюю очередь, разрешение на телефон/публикацию или
+> подтверждённую готовность нового кандидата. Актуальные общие правила:
+> [ENGINEERING](../../ENGINEERING.md); состояние и последовательность:
+> [WORK_PLAN](../../WORK_PLAN.md). Старые Stable/Core+Full gates и параллельные планы
+> заменены текущими решениями. Полезные проверки/доказательства ниже сохранены.
+
 # v92 scanner access recovery implementation plan
 
 The owner authorized fixing and replacing the existing Stable v92 Core/Full APKs, keeping version, tag and signing identity.

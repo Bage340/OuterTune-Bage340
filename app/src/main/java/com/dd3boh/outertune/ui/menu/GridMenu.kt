@@ -146,6 +146,24 @@ fun LazyGridScope.GridMenuItem(
 
 
 fun LazyGridScope.DownloadGridMenu(
+    localDateTimes: List<LocalDateTime?>,
+    onRemoveDownload: () -> Unit,
+    onDownload: () -> Unit,
+) {
+    val state = getDownloadState(localDateTimes)
+    DownloadGridMenu(state, onRemoveDownload, onDownload)
+    if (state == Download.STATE_DOWNLOADING &&
+        localDateTimes.any { getDownloadState(it) == Download.STATE_STOPPED }
+    ) {
+        GridMenuItem(
+            icon = Icons.Rounded.Download,
+            title = R.string.action_download,
+            onClick = onDownload,
+        )
+    }
+}
+
+fun LazyGridScope.DownloadGridMenu(
     @Download.State state: Int?,
     onRemoveDownload: () -> Unit,
     onDownload: () -> Unit,

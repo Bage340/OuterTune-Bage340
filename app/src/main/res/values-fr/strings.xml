@@ -300,6 +300,12 @@
     <string name="playlist_library_empty">Cette playlist ne contient aucun titre à ajouter.</string>
     <string name="playlist_library_failed">Impossible d\'ajouter les titres de la playlist à la bibliothèque.</string>
     <string name="playlist_library_in_progress">Ajout des titres de la playlist à la bibliothèque…</string>
+    <string name="playlist_add_progress">%1$d titres ajoutés sur %2$d</string>
+    <string name="playlist_add_preparing">Préparation des titres…</string>
+    <string name="playlist_add_reconciling">Vérification des modifications de la playlist…</string>
+    <string name="playlist_add_failed">L’ajout a été arrêté. Les titres confirmés ont été conservés ; vérifiez la playlist avant de réessayer.</string>
+    <string name="playlist_add_reconciliation_failed">Impossible de vérifier la playlist. Synchronisez-la avant d’ajouter à nouveau des titres.</string>
+    <string name="playlist_add_busy">Cette playlist est déjà en cours de mise à jour.</string>
     <string name="download_parallelism_title">Téléchargements parallèles</string>
     <string name="download_parallelism_description">Téléchargez jusqu\'à 3 titres à la fois. Au-delà, les erreurs réseau peuvent augmenter.</string>
     <string name="download_shared_directory_warning">Utilisez un dossier de téléchargement différent pour Stable et Preview afin d\'éviter que les deux applications écrivent dans les mêmes fichiers.</string>

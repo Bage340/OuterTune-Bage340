@@ -284,6 +284,12 @@
     <string name="playlist_library_empty">இந்தப் பாடல் பட்டியலில் சேர்க்கப் பாடல்கள் இல்லை.</string>
     <string name="playlist_library_failed">பாடல் பட்டியலின் பாடல்களை நூலகத்தில் சேர்க்க முடியவில்லை.</string>
     <string name="playlist_library_in_progress">பாடல் பட்டியலின் பாடல்கள் நூலகத்தில் சேர்க்கப்படுகின்றன…</string>
+    <string name="playlist_add_progress">%2$d பாடல்களில் %1$d சேர்க்கப்பட்டன</string>
+    <string name="playlist_add_preparing">பாடல்கள் தயாராகின்றன…</string>
+    <string name="playlist_add_reconciling">பிளேலிஸ்டில் செய்யப்பட்ட மாற்றங்கள் சரிபார்க்கப்படுகின்றன…</string>
+    <string name="playlist_add_failed">சேர்ப்பது நிறுத்தப்பட்டது. உறுதிப்படுத்தப்பட்ட பாடல்கள் தக்கவைக்கப்பட்டுள்ளன; மீண்டும் முயற்சிக்கும் முன் பிளேலிஸ்டைச் சரிபார்க்கவும்.</string>
+    <string name="playlist_add_reconciliation_failed">பிளேலிஸ்டைச் சரிபார்க்க முடியவில்லை. மீண்டும் சேர்ப்பதற்கு முன் அதை ஒத்திசைக்கவும்.</string>
+    <string name="playlist_add_busy">இந்த பிளேலிஸ்ட் ஏற்கனவே புதுப்பிக்கப்படுகிறது.</string>
     <string name="download_parallelism_title">ஒரே நேரத்தில் பதிவிறக்கங்கள்</string>
     <string name="download_parallelism_description">ஒரே நேரத்தில் 3 பாடல்கள் வரை பதிவிறக்கலாம். அதற்கு மேல் பதிவிறக்கினால் நெட்வொர்க் பிழைகள் அதிகரிக்கலாம்.</string>
     <string name="download_shared_directory_warning">இரண்டு செயலிகளும் ஒரே கோப்புகளில் எழுதுவதைத் தவிர்க்க Stable மற்றும் Preview பதிப்புகளுக்கு வெவ்வேறு பதிவிறக்கக் கோப்புறைகளைப் பயன்படுத்தவும்.</string>

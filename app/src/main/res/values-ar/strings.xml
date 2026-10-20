@@ -320,6 +320,12 @@
     <string name="playlist_library_empty">لا توجد مقاطع في قائمة التشغيل لإضافتها.</string>
     <string name="playlist_library_failed">تعذرت إضافة مقاطع قائمة التشغيل إلى المكتبة.</string>
     <string name="playlist_library_in_progress">جارٍ إضافة مقاطع قائمة التشغيل إلى المكتبة…</string>
+    <string name="playlist_add_progress">تمت إضافة %1$d من أصل %2$d أغنية</string>
+    <string name="playlist_add_preparing">جارٍ تحضير الأغاني…</string>
+    <string name="playlist_add_reconciling">جارٍ التحقق من تغييرات قائمة التشغيل…</string>
+    <string name="playlist_add_failed">توقفت الإضافة. تم الاحتفاظ بالأغاني المؤكدة؛ تحقق من قائمة التشغيل قبل إعادة المحاولة.</string>
+    <string name="playlist_add_reconciliation_failed">تعذر التحقق من قائمة التشغيل. زامنها قبل إضافة الأغاني مجددًا.</string>
+    <string name="playlist_add_busy">يجري تحديث قائمة التشغيل هذه بالفعل.</string>
     <string name="download_parallelism_title">التنزيلات المتوازية</string>
     <string name="download_parallelism_description">نزّل حتى 3 أغانٍ في الوقت نفسه. قد يؤدي تنزيل المزيد إلى زيادة أخطاء الشبكة.</string>
     <string name="download_shared_directory_warning">استخدم مجلد تنزيل مختلفًا للإصدار المستقر والمعاينة لتجنب كتابة التطبيقين في الملفات نفسها.</string>

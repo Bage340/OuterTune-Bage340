@@ -608,6 +608,12 @@
     <string name="playlist_library_empty">На овој плејлисти нема песама за додавање.</string>
     <string name="playlist_library_failed">Није могуће додати песме са плејлисте у библиотеку.</string>
     <string name="playlist_library_in_progress">Додавање песама са плејлисте у библиотеку…</string>
+    <string name="playlist_add_progress">Додато је %1$d од %2$d песама</string>
+    <string name="playlist_add_preparing">Припрема песама…</string>
+    <string name="playlist_add_reconciling">Провера промена плејлисте…</string>
+    <string name="playlist_add_failed">Додавање је заустављено. Потврђене песме су сачуване; проверите плејлисту пре поновног покушаја.</string>
+    <string name="playlist_add_reconciliation_failed">Није могуће проверити плејлисту. Синхронизујте је пре поновног додавања.</string>
+    <string name="playlist_add_busy">Ова плејлиста се већ ажурира.</string>
     <string name="download_parallelism_title">Паралелна преузимања</string>
     <string name="download_parallelism_description">Преузмите до 3 песме истовремено. Више преузимања може повећати број мрежних грешака.</string>
     <string name="download_shared_directory_warning">Користите различите фасцикле за преузимање за стабилну и пробну верзију како апликације не би уписивале у исте датотеке.</string>
