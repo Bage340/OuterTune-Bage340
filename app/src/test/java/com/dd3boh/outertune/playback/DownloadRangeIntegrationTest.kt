@@ -109,13 +109,16 @@ class DownloadRangeIntegrationTest {
         assertEquals(C.LENGTH_UNSET.toLong(), spec.withResolvedStream(stream("https://fixture.invalid/playback", true)).length)
     }
 
-    @Test fun cancellationRetainsPartialBytesAndResumeCompletesExactly() = fixture { caches, server ->
-        assertThrows(InterruptedIOException::class.java) { caches.download(cancelAfterBytes = 16_384) }
-        assertFalse(hasCompleteDownloadCache(caches.downloadCache, caches.completed()))
-        assertEquals(16_384L, caches.downloadCache.getCachedBytes("song", 0, audio.size.toLong()))
-        caches.download()
-        assertEquals(listOf("bytes=0-65536", "bytes=16384-65536"), server.ranges)
-        caches.assertComplete()
+    @Test fun cancellationRetainsPartialBytesAndResumeCompletesExactly() {
+        for (readBlockSize in listOf(null, 3_000)) fixture { caches, server ->
+            assertThrows(InterruptedIOException::class.java) { caches.download(cancelAfterBytes = 16_384, readBlockSize = readBlockSize) }
+            assertFalse(hasCompleteDownloadCache(caches.downloadCache, caches.completed()))
+            val retained = caches.downloadCache.getCachedBytes("song", 0, audio.size.toLong())
+            assertTrue("Cancellation must retain a nonempty partial prefix", retained >= 16_384 && retained < audio.size)
+            caches.download()
+            assertEquals(listOf("bytes=0-65536", "bytes=$retained-65536"), server.ranges)
+            caches.assertComplete()
+        }
     }
 
     @Test fun truncatedBodyCanResumeWithoutCorruptionOrClearingCaches() = fixture(Mode.TRUNCATED) { caches, server ->
@@ -199,10 +202,28 @@ class DownloadRangeIntegrationTest {
     private inner class Caches(val playerCache: SimpleCache, val downloadCache: SimpleCache, val server: Server, val knownLength: Boolean) {
         fun seed(cache: SimpleCache, start: Int, end: Int) = writeCachedBytes(cache, "song", start.toLong(), audio.copyOfRange(start, end))
 
-        fun download(cancelAfterBytes: Long? = null) {
+        fun download(cancelAfterBytes: Long? = null, readBlockSize: Int? = null) {
             val http = OkHttpDataSource.Factory(OkHttpClient.Builder().callTimeout(3, TimeUnit.SECONDS).build())
+            val requests = if (readBlockSize == null) http else object : HttpDataSource.Factory by http {
+                override fun createDataSource(): HttpDataSource {
+                    val upstream = http.createDataSource()
+                    return object : HttpDataSource by upstream {
+                        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                            if (length == 0) return 0
+                            val target = minOf(length, readBlockSize)
+                            var copied = 0
+                            while (copied < target) {
+                                val count = upstream.read(buffer, offset + copied, target - copied)
+                                if (count == C.RESULT_END_OF_INPUT) return if (copied == 0) count else copied
+                                copied += count
+                            }
+                            return copied
+                        }
+                    }
+                }
+            }
             val resolver = ResolvingDataSource.Factory(
-                CacheDataSource.Factory().setCache(playerCache).setUpstreamDataSourceFactory(checkedDownloadHttpFactory(http))
+                CacheDataSource.Factory().setCache(playerCache).setUpstreamDataSourceFactory(checkedDownloadHttpFactory(requests))
             ) { requested ->
                 val stream = stream(server.url, knownLength)
                 pinStreamRepresentation("song", listOf(playerCache, downloadCache), stream.representation!!, recordContentLength = true)

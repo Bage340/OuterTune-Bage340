@@ -24,6 +24,9 @@
 6. Подготовить notes: изменения, source commit, два APK filename/package/hash,
    что проверено и какие ограничения остались. Исправления и PAUSED/SKIP не
    объявлять готовыми. Шаблон — [RELEASE_NOTES_v92](RELEASE_NOTES_v92.md).
+   По запросу21октября обязательно разделить «Проверено / стабильно в указанном
+   охвате» и «Нестабильно / не проверено / известные ограничения». Привязать
+   утверждения к package/source и реальным tests; TODO не выдавать за готовое.
 7. В рамках актуального разрешения обновить существующий Preview prerelease:
    ровно `OuterTune-Bage340-0.11.1-v92-stable-core.apk` и
    `OuterTune-Bage340-0.11.1-v92-preview.apk`. Full source-buildable, третьим

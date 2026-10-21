@@ -5,9 +5,9 @@
 > конкретный запрос владельца определяет разрешённый объём. Архивные планы не
 > разрешают продолжить задачи или параллельно реализовывать следующие пункты.
 
-**Обновлено:** 2026-10-20. **Режим:** S0 ACTIVE — немедленный Stable-package update с завершённой B3, затем продолжение плана.
-**Цель текущего запроса:** установить B3 в обычную Stable на телефоне с сохранением данных; затем B4→B5→B6 и приоритетный backlog ниже.
-**Телефон:** доступен по новому прямому сообщению владельца20октября.
+**Обновлено:** 2026-10-21. **Режим:** B3R ACTIVE — актуальная скорость сети приоритетнее всего; остальные уточнения добавлены в backlog.
+**Цель текущего запроса:** сначала обновить план полностью, затем выполнять его первый пункт — B3R/S0. Не начинать все новые функции одновременно.
+**Телефон:** вновь явно подключён и разрешён владельцем21октября; учитывать его свежие данные.
 Fresh installed hashes/радио и native Preview backup проверены;
 B4 account test отдельно разрешён: только новый owned disposable playlist,
 существующие remote playlists не менять. Публикация Stable автоматически не разрешена.
@@ -19,9 +19,43 @@ B4 account test отдельно разрешён: только новый owned
 
 ## 1. Единственный текущий пункт и порядок
 
-**Текущий пункт: S0 — ACTIVE, Stable update без clear/restore. B3 DONE.**
-B4 готова к device acceptance после S0; владелец явно разрешил отдельный новый
-тестовый YouTube Music playlist, >50tracks/repeats/cancel/sync. Одновременно один ACTIVE.
+**Текущий пункт: B3R — ACTIVE. S0 — необходимая часть доставки правильного кандидата.**
+Историческая B3 приёмка20октября остаётся DONE для того маршрута и Preview APK,
+но новый speed symptom21октября открыт отдельно. Stable с B3 ещё НЕ установлена.
+Пауза20октября снята прямым продолжением и возвращением телефона21октября.
+Подписанный CI run39484840033 завершился failure на cancellation regression.
+Причина21октября воспроизведена: тест ожидал точный16KiB prefix при произвольном
+размере HTTP read. Controlled3KiB reads дают допустимые18000bytes и исходный
+assert RED(expected16384/actual18000). Исправлен только тест: сохраняется непустой
+partial prefix, resume Range начинается ровно с него, итоговое аудио byte-exact;
+проверяются обычные и3KiB reads.19tests×3variants=57PASS. Production не менялся.
+Разрешённый source commit7e0d939626db9620838c720ef5565c5d714715a3 (151file,
+122non-MD; app production прежний, дополнительный CI gate/test) создан и отправлен
+в codex/fix-scanner-library-l10n. Релиз/версия/исторический тег не менялись.
+Локальный Stable APK unsigned и НЕ установлен; прежний Stable на телефоне сохранён.
+Native before/guard backups stable-b3-update-before и stable-b3-update-guard:
+CRC/quick_checkOK/FK0,2983songs/3playlists/17queues/2331occurrences.
+Private checkpoint: C:\Users\bage\.codex\tmp\outertune-stable-b4-20261020,
+signed-ci-state.json/source-commit-receipt.json. Failure logs39484840033 разобраны,
+test-only исправление проверено. Следующий шаг — новый source-bound signed CI
+после разрешённого commit/push, затем signed artifact/source/cert/16KiB/hash,
+новый fresh Stable backup, update-r без clear/restore, post-export data acceptance.
+B4 разрешена только на новом test playlist, но device test ещё НЕ начат. Новые
+требования21октября перечислены ниже; сейчас выполнять только первый B3R/S0.
+Проверка CI rejection gates6PASS, translation51/580/0defects;
+адресный Aislop0.18.1 для Python scripts:0findings, Ruff format/lintSKIP.
+Fresh21октября: Stable всё ещё4e8a6435… (без B3), Previewafe11eba… (B3);
+wifi0/mobile1/airplane0 — текущий выбор владельца, не переключать обратно на вчера.
+Новые native snapshots CRC/quick_checkOK/FK0: Stable2983songs/3playlists/
+17queues/3121occurrences; Preview2965/4/18/3101. Свежие owner changes сохранять.
+Один адресный Astra low анализ завершён: ведущая гипотеза delivery mismatch,
+новый mobile route пока не измерен; по необходимости разделить missing total/
+preparation/тело/cache IO. Оснований ослаблять incomplete-file guard нет.
+B4 готова к device acceptance после первого приоритетного пункта; владелец явно
+разрешил отдельный новый тестовый YouTube Music playlist, >50tracks/repeats/cancel/sync.
+Одновременно один основной ACTIVE; один адресный Astra analysis для B3R допустим
+только на минимальном поддерживаемом effort. Последнее уточнение просит сейчас
+следовать первому пункту, поэтому отдельная параллельная реализация B4 не запускается.
 Приёмка B3 и ограничения: [итог20октября](V92_B3_RANGE_ACCEPTANCE_2026-10-20.md).
 **Установленный кандидат:** source117 с finite download-only Range/HTTP EOF guard,
 manifest1618e8d919c4d1b81a45e39f6261ae6b70471babd10d0f0b3085377c06a02540.
@@ -81,11 +115,14 @@ B4local завершена18октября; device/account приёмка ещё
 
 1. Прочитать ENGINEERING/этот план, сверить настоящий dirty worktree:
    C:\Users\bage\.codex\worktrees\scanner-library-l10n\OuterTune,
-   codex/fix-scanner-library-l10n, HEAD2662e90275ab906864cf4af544a622535e44afb2.
+   codex/fix-scanner-library-l10n, HEAD7e0d939626db9620838c720ef5565c5d714715a3.
    Final receipts — private outertune-range-20261019/final-b3-acceptance.json и
    final-preservation-result.json; installed Previewafe11… Не заменять main кодом.
-2. Завершить новый S0 update gate из fresh текущих данных, затем B4. B3 завершена;
-   не переоткрывать старые RED/PAUSED snapshots как текущие задания.
+2. Первый пункт B3R: exact installed hashes/данные, определить какой package медленный;
+   отделить неустановленную B3 в Stable от нового дефекта в исправленном Preview.
+   Прочитать failed CI logs, завершить S0 из fresh текущих данных. Затем matched
+   whole-file measurements, при оставшемся дефекте — trace/RED→GREEN/повторная приёмка.
+   Не переоткрывать старые RED/PAUSED snapshots как текущие задания.
    Не повторять проверки без новой причины. Сохранить dirty worktree и backups.
    Диагностические debug/test packages удалены после сверки их точных hashes;
    обычные Preview/Stable не удалялись. Никаких новых изменений очередей.
@@ -104,28 +141,36 @@ device snapshots; текущие source/режим/исключение18окт�
 B1/B2 не переоткрывать по старым RED. Commit/push/публикация/новая версия/tag
 не выполнялись. Нужная приёмка — [PHONE_TEST_PLAN](PHONE_TEST_PLAN.md).
 
-| Порядок | ID | Пункт | Статус на 2026-10-20 |
+| Порядок | ID | Пункт | Статус на 2026-10-21 |
 | --- | --- | --- | --- |
 | 0 | D0 | Свести правила, обновить план и вход для новых чатов | DONE — документация проверена; код не изменён этой задачей |
 | 1 | B1 | Закончить запрет повторной отправки remote mutations | DONE — socket single-send + error outcome, Innertube GREEN, review |
 | 2 | B2 | Закончить общее владение целью синхронизации/добавления | DONE — shared-target/Room 36 PASS, targeted review |
 | 3 | B3 | Завершить сетевой аудит и медленные/падающие загрузки | DONE — finite Range71× на matched route, partial/offline/batch1–3/storage/cipher/data acceptance; ограничения в итоговом отчёте |
-| 3a | S0 | Установить завершённую B3 в обычный Stable package | ACTIVE — новый прямой запрос20октября; build/backup/update-r/data acceptance |
-| 4 | B4 | Завершить добавление всего remote playlist в собственный synchronized playlist | TODO device — local GREEN; новый test playlist разрешён20октября, начать после S0 |
-| 5 | B5 | Проверить повторный сбой локального поиска, особенно BETA | TODO — новый корневой дефект пока не установлен |
-| 6 | B6 | Интеграция и проверенная Preview-пара v92, GitHub и документация | TODO — новая пара текущего кандидата не собрана/не опубликована |
-| 7 | F5 | Видимый disabled download action «Трек загружен» для готового файла | TODO — новый запрос20октября; после B6, до крупных функций |
-| 8 | F6 | Довести доступный импорт треков из существующего экспорта | TODO — новый запрос20октября; проверить уже существующий LibraryTransferHost, не дублировать механизм |
-| 9 | F1 | Клонирование YouTube Music playlist в новый свой local/synchronized | TODO — после F5/F6 |
-| 10 | F3 | Поиск дублирующихся треков | TODO — read-only перед более дорогим каталогом исполнителя |
-| 11 | F2 | Вкладка всех доступных песен исполнителя, включая фиты/коллаборации | TODO — после переноса/безопасного обзора дубликатов |
-| 12 | F4 | Качество офлайн-файлов и гибридное сохранение по битрейту | TODO — последним; увеличение bitrate не восстанавливает качество |
+| 3a | B3R/S0 | Актуальная медленная сеть; правильный подписанный кандидат в Stable | ACTIVE — сначала идентичность установленного APK и failed CI, затем реальное измерение/исправление |
+| 4 | B9 | Нажатие Play/Pause с анимацией, но без запуска и ошибки | TODO — новый симптом21октября, воспроизвести до правки |
+| 5 | B8 | Сохранение shuffle при закрытии, process death и перезапуске телефона | TODO — аудит всех владельцев состояния и восстановлений, не сбрасывать без действия пользователя |
+| 6 | B7 | Мгновенное безопасное применение download parallelism во время batch | TODO — проверить переходы1↔3↔2 на активной очереди |
+| 7 | B4 | Завершить добавление всего remote playlist в собственный synchronized playlist | TODO device — local GREEN; новый test playlist разрешён20октября |
+| 8 | B10 | Автотексты при фактическом старте скачивания/прослушивания, актуальный offline cache | TODO — shared bounded refresh, без записи одинакового текста |
+| 9 | B5 | Проверить повторный сбой локального поиска, особенно BETA | TODO — новый корневой дефект пока не установлен |
+| 10 | B6 | Интеграция и проверенная Preview-пара v92, GitHub и честные notes | TODO — явно разделить стабильное и нестабильное/непроверенное |
+| 11 | F5 | Видимый disabled download action «Трек загружен» для готового файла | TODO — после bug gates |
+| 12 | F6 | Довести доступный импорт треков из существующего экспорта | TODO — проверить уже существующий LibraryTransferHost, не дублировать |
+| 13 | F7 | Настройки текстов: синхронизировать тексты всех скачанных треков и пересобрать cache | TODO — на общем refresh из B10, progress/cancel/итоги |
+| 14 | F8 | Добавить YouTube Music playlist прямо в библиотеку | TODO — проверить существующий bookmark action, без clone/remote write |
+| 15 | F1 | Клонирование YouTube Music playlist в новый свой local/synchronized | TODO — отдельная операция от F8 |
+| 16 | F3 | Поиск дублирующихся треков | TODO — безопасный read-only обзор |
+| 17 | F2 | Все доступные песни исполнителя с фитами/коллаборациями | TODO — честный охват каталога |
+| 18 | F4 | Качество офлайн-файлов/гибридное сохранение | TODO — увеличение bitrate не восстанавливает качество |
+| 19 | F9 | Отказоустойчивость и оптимизация всего приложения без регрессий | TODO — САМЫМ ПОСЛЕДНИМ после всех остальных пунктов |
 
-Приоритет выбран исполнителем по просьбе владельца: немедленная S0, затем
-B4→B5→B6, затем F5→F6→F1→F3→F2→F4. Сначала сохранность и исправность текущих
-операций, затем небольшой понятный UX и обратимый перенос данных; широкие/дорогие
-каталоги и перекодирование — позже. ID старых функций не перенумеровывать.
-Баги/сеть B1–B6 имеют приоритет над F1–F6. Каждый пункт допускает внутренние
+Приоритет21октября: B3R/S0 → B9 → B8 → B7 → B4 → B10 → B5 → B6 →
+F5 → F6 → F7 → F8 → F1 → F3 → F2 → F4 → F9. Сначала сеть, возможность
+воспроизведения и сохранение состояния; затем остальные исправления и функции.
+F9 всегда последняя. Старые ID не перенумеровывать. Сейчас исполняется только
+первый пункт, остальные новые требования — backlog. Баги приоритетнее функций.
+Каждый пункт допускает внутренние
 шаги и проверки одной области, но закрывается самостоятельно. Внешний сбой YouTube
 не делает приложение «исправленным»: нужен корректный конечный результат или
 конечная понятная ошибка с сохранёнными данными и работающей повторной попыткой.
@@ -135,8 +180,9 @@ B4→B5→B6, затем F5→F6→F1→F3→F2→F4. Сначала сохра�
 - Основной checkout на момент этой записи: `main`, HEAD
   `b7f0b8ff5763c3f9b038925129da457b621c68ef`. Это не ветка последних сетевых правок.
 - Незавершённый кандидат: managed worktree, ветка `codex/fix-scanner-library-l10n`,
-  HEAD `2662e90275ab906864cf4af544a622535e44afb2` **плюс существенные dirty/untracked
-  изменения** исходников, tests, ресурсов и workflow. SHA HEAD не описывает весь патч.
+  HEAD `7e0d939626db9620838c720ef5565c5d714715a3`: прежние source changes
+  закоммичены и отправлены для подписанного S0 build. После паузы/возобновления
+  AGENTS/WORK_PLAN меняются локально; проверять свежий status, не терять diff.
 - Найти путь командой `git worktree list --porcelain`, проверить status/diff и
   даты логов. Не делать reset/clean, не заменять эту ветку старым main и не
   переносить весь dirty-код вместе с обновлением документов.
@@ -348,6 +394,28 @@ YTPlayerUtils обезличены; broader lyrics diagnostics требуют о
   artifacts/данных PASS. Подробная B3 acceptance и границы — итог20октября.
   Issue #16 остаётся OPEN до integration/delivery B6, не из-за незавершённой B3.
 
+### B3R. Актуальная скорость сети, самый первый пункт21октября
+
+**Новый симптом:** загрузки завершаются, но владелец снова видит низкую скорость.
+Старые71× доказаны только для одного маршрута/формата в Preview и не закрывают
+это сообщение. Первая гипотеза — обычная Stable до сих пор без принятой B3;
+это проверяется installed hash, а не предполагается как доказанная причина.
+
+- [ ] Fresh phone package/APK hash/quality/parallelism и native backups; никакого
+  clear/restore/uninstall Stable, VPN/маршрут не переключать ради красивого числа.
+- [ ] Разобрать failure run39484840033; отличить infra/dependency/test failure.
+  Не запускать полный CI повторно без причины. S0 подпись только прежним key,
+  source/package/version/cert/alignment/hash и post-update all-table/settings gate.
+- [ ] Один адресный Astra analysis, минимальный поддерживаемый effort; только
+  unresolved speed chain, без повторного whole-repo audit/агентов на каждый шаг.
+- [ ] Матched cold/warm/full/range cases на правильном APK: resolution/first byte/
+  тело/total, actual bytes/retries, codec/itag/route/cache, несколько разных controls.
+  Не называть0bytes, tail-only либо cache hit полной скоростью. Не менять
+  Range/retries/auth/quality/concurrency по догадке, сохранять incomplete-file guard.
+- [ ] При новом корне RED→GREEN и адресные проверки; затем доказать улучшение и
+  сохранность offline/partial/cancel. Честно записать границы результата, не обещать
+  «окончательно для всех будущих CDN». Следующие задачи не стартуют раньше этого gate.
+
 ### B4. Полное добавление в synchronized playlist без зависания/потерь
 
 **Цель:** выбранный source целиком читается и переносится в правильную owned target,
@@ -402,12 +470,73 @@ settings scanner permission state, соответствующие scanner tests.
   в Preview по PHONE_TEST_PLAN; Issue #5 и backup integrity отмечены.
   Не закрывать B5, если новый пользовательский сценарий остался непроверенным.
 
+### B7. Изменение параллельности во время уже работающей загрузки
+
+- [ ] Проследить preference→владелец DownloadManager→active/queued jobs. Новое
+  значение должно сразу применяться без перезапуска приложения/сервиса/batch.
+- [ ] RED→GREEN для1→3,3→1,1→2,2→3 при активных телах: корректный cap, отсутствие
+  двойных jobs/утечки permits/гонки counters, сохранение prefix и completed files.
+  Уменьшение не удаляет прогресс и не создаёт false-ready; повторы не штормят.
+- [ ] UI показывает фактическое новое значение и живой progress; restart сохраняет
+  выбор. Реальные phone transitions, cancel/resume и offline integrity обязательны.
+
+### B8. Shuffle не сбрасывается без явного действия пользователя
+
+- [ ] Карта всех owners/setters: Compose/controller/Player/QueueBoard, Room order/
+  shuffledIndex, service save/restore, смена очереди, process death/reboot/update.
+  Разделить режим shuffle, сам переставленный порядок и current occurrence.
+- [ ] Найти сбросы defaults/init/lifecycle/races до завершения restore. Сохранять
+  последнее подтверждённое пользовательское состояние атомарно; init не затирает
+  сохранённое. Явное отключение shuffle пользователем остаётся допустимым.
+- [ ] RED→GREEN для close/reopen, task removal, service restart, force-stop, cold
+  launch/reboot, нескольких очередей и повторных вхождений; repeatMode не смешивать
+  с shuffle. Native data/order/current-position проверки и отсутствие потери очередей.
+  Не обещать недоказанную сохранность ещё незафиксированной операции при потере питания.
+
+### B9. Play/Pause анимируется, но воспроизведение не начинается
+
+- [ ] Воспроизвести на exact APK: новый track и resume, online/offline, cold/warm,
+  быстрые повторные нажатия, route/focus/service/controller состояние.
+- [ ] Trace click→command→prepare→audio focus→Player state/first audio; отличить
+  UI-only animation, неготовый/disconnected controller, silent error, stalled prepare.
+  Только privacy-safe диагностические категории; не скрывать exception.
+- [ ] RED→GREEN установленного корня; нажатие даёт реальный переход либо конечную
+  понятную ошибку/retry, не бесконечную анимацию. Не чинить задержкой/пустым retry.
+
+### B10. Автотексты и актуальный offline cache без лишних записей
+
+**Запрос:** для каждого скачиваемого трека искать текст именно при фактическом
+начале его скачивания, не при предварительной постановке в очередь и не после
+завершения. При начале прослушивания автоматически освежать текст любого трека,
+в том числе скачанного, и его offline cache. Одинаковый текст оставлять как есть.
+
+- [ ] Найти существующие providers/cache/lyrics editor и общий refresh owner.
+  Download trigger связать с реальным началом audio transfer, один раз на owned
+  work/session, не на каждый chunk/retry; не задерживать first byte запросом текста.
+  Listening trigger работает без открытого Lyrics screen; дедупликация in-flight
+  не даёт pause/resume/recomposition storm и конфликтов download/listening refresh.
+- [ ] Сравнивать текст/синхронизацию/перевод в согласованном представлении. При
+  равенстве — ноль лишних DB/cache writes и timestamp churn. При новом валидном
+  результате — атомарно обновить display и offline cache; старый хороший текст
+  не удалять при offline/timeout/пустом/неавторитетном результате.
+- [ ] Сохранить manual edits/явный выбор источника, identity/version/language и
+  timed lyrics. Bounded concurrency, cancellation/lifecycle и provider budgets;
+  отсутствие опубликованного текста не выдавать за успешно скачанный текст.
+- [ ] RED→GREEN download-start vs queued/completed, одинаковый/новый/пустой текст,
+  offline/retry/cancel/race/restart; реальная offline доступность после скачивания.
+
 ### B6. Источник, приёмка и две Preview APK
 
 **Цель:** вся завершённая серия B1–B5 из проверенного source; один Preview release
 с двумя правильно подписанными Core APK, честными notes и сохранённым v92.
 **Границы:** build/CI/signing verification, Issues #9/#12/#15, docs, source commit.
 Публикация только после B6 gate; текущий локальный этап её не разрешает.
+
+**Обязательное уточнение21октября:** в GitHub Preview release description два
+отдельных раздела: «Проверено / работает стабильно в указанном охвате» и
+«Нестабильно / требует проверки / известные ограничения». Для каждого спорного
+пункта package/source/реальные проверки; TODO не выдавать за реализованное.
+Один удачный route не превращать в универсальную гарантию скорости.
 
 - [ ] Зафиксировать source commit из сохранённого diff; проверить отсутствие private
   файлов и secrets. Обновить Issues, CHANGELOG, README EN/RU, локализацию и notes.
@@ -568,6 +697,36 @@ library. Сначала найти имеющийся duplicate helper и его
   отдельного бизнес-действия; original files/данные сохранять.
 - [ ] Native round-trip на отдельном fixture, fresh backup/integrity, locales/
   accessibility/видимый результат. Только затем F6 DONE.
+
+### F7. Кнопка синхронизации текстов всех скачанных треков
+
+В Settings→Lyrics добавить явное действие на общем refresh B10: пройти только
+фактически доступные скачанные tracks, актуализировать тексты и пересобрать их
+offline cache. Progress/current/updated/unchanged/unavailable/error counts, cancel,
+bounded IO/network, повтор без дублей и нулевые записи при одинаковом тексте.
+Не очищать весь cache перед успешным получением замены. Проверить offline/restart,
+частичный отказ/provider limit, accessibility/locales и сохранность manual edits.
+
+### F8. Прямое добавление YouTube Music playlist в библиотеку
+
+Проверить существующие bookmark/heart/add-to-library paths для чужого и своего
+remote playlist. Нужен доступный понятный action без предварительного local clone,
+не создание копии и не remote edit. Сохранить browseId/source identity, metadata,
+порядок/пагинацию, duplicate/idempotence и restart/offline отображение. До нового
+кода воспроизвести недоступный/скрытый action; проверить пустой/неполный/недоступный
+source и не уничтожать прежний кеш. F1 clone остаётся отдельным действием.
+
+### F9. Максимальная отказоустойчивость и оптимизация — САМЫЙ ПОСЛЕДНИЙ пункт
+
+После всех предыдущих gates пройти весь проект по реальным process owners:
+network/auth/mutations, playback/focus/controller, downloads/storage/cache,
+scanner/import/export/DB/queue/sync, lyrics/artwork/update, UI/background lifecycle.
+Составить risk map и измерения latency/CPU/RAM/IO/battery; выбирать доказанные
+узкие места, не устраивать массовый rewrite/новые зависимости по предположению.
+Каждое исправление: reproduce→RED→minimal fix→GREEN→regression/device acceptance,
+backup/rollback и честные limits. Сохранность/отмена/понятная конечная ошибка и
+security важнее синтетической скорости. Это конечный аудит, не повод отложить
+проверки безопасности и регрессий в текущих задачах до самого конца.
 
 ## 7. Журнал и передача между чатами
 
