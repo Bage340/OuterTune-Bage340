@@ -173,6 +173,12 @@ class MusicService : MediaLibraryService(),
     @Inject
     lateinit var database: MusicDatabase
 
+    private val queueSaverDelegate = lazy {
+        QueueSaveCoordinator(write = { it.persist(database) }, onFailure = ::reportException)
+    }
+    internal val queueSaver: QueueSaveCoordinator by queueSaverDelegate
+    private val queueInitializer = QueueInitializationCoordinator()
+
     // Parent of every service coroutine scope. Cancelled once in onDestroy() so no scope outlives the
     // service. Each scope owns a SupervisorJob child of this so a failure in one coroutine neither
     // cancels its siblings nor the whole service.
@@ -335,9 +341,7 @@ class MusicService : MediaLibraryService(),
         // lateinit tasks
         offloadScope.launch {
             if (SERVICE_DEBUG) Log.i(TAG, "Launching MusicService offloadScope tasks")
-            if (!qbInit.value) {
-                initQueue()
-            }
+            initQueue(forceReload = false)
 
             combine(playerVolume, normalizeFactor, sleepTimer.fadeFactor) { playerVolume, normalizeFactor, fadeFactor ->
                 playerVolume * normalizeFactor * fadeFactor
@@ -520,12 +524,6 @@ class MusicService : MediaLibraryService(),
         isRadio: Boolean = false,
         title: String? = null
     ) {
-        if (!qbInit.value) {
-            runBlocking(Dispatchers.IO) {
-                initQueue()
-            }
-        }
-
         var queueTitle = title
         queuePlaylistId = queue.playlistId
         var q: MultiQueueObject? = null
@@ -533,6 +531,7 @@ class MusicService : MediaLibraryService(),
         queueLoadScope.launch {
             if (SERVICE_DEBUG) Log.d(TAG, "playQueue: Resolving additional queue data...")
             try {
+                if (!initQueue(forceReload = false)) return@launch
                 if (preloadItem != null) {
                     q = queueBoard.value.addQueue(
                         queueTitle ?: "Radio\u2060temp",
@@ -636,38 +635,45 @@ class MusicService : MediaLibraryService(),
         updateNotification()
     }
 
-    suspend fun initQueue() {
-        if (SERVICE_DEBUG) Log.i(TAG, "+initQueue()")
-        val persistQueue = dataStore.get(PersistentQueueKey, true)
-        val maxQueues = dataStore.get(MaxQueuesKey, 19)
-        if (persistQueue) {
-            queueBoard.value = QueueBoard(this, queueBoard.value.masterQueues, database.readQueue().toMutableList(), maxQueues)
-        } else {
-            queueBoard.value = QueueBoard(this, queueBoard.value.masterQueues, maxQueues = maxQueues)
-        }
-        if (SERVICE_DEBUG) Log.d(TAG, "Queue with $maxQueues queue limit. Persist queue = $persistQueue. Queues loaded = ${queueBoard.value.masterQueues.size}")
-        qbInit.value = true
-        if (SERVICE_DEBUG) Log.i(TAG, "-initQueue()")
-    }
+    suspend fun initQueue(forceReload: Boolean = true): Boolean = queueInitializer.initialize(
+        shouldLoad = { forceReload || !qbInit.value },
+        isActive = { serviceJob.isActive },
+        flush = { queueSaver.flush() },
+        load = {
+            withContext(Dispatchers.IO) {
+                val persistQueue = dataStore.get(PersistentQueueKey, true)
+                QueueRestoreSnapshot(
+                    if (persistQueue) database.readQueue() else emptyList(),
+                    dataStore.get(MaxQueuesKey, 19),
+                )
+            }
+        },
+        commit = { revision, snapshot ->
+            withContext(Dispatchers.Main.immediate) {
+                if (!currentCoroutineContext().isActive || !serviceJob.isActive || queueSaver.revision != revision) {
+                    false
+                } else {
+                    queueBoard.value = QueueBoard(this@MusicService, queueBoard.value.masterQueues,
+                        snapshot.queues.toMutableList(), snapshot.maxQueues)
+                    qbInit.value = true
+                    true
+                }
+            }
+        },
+    )
 
     fun deInitQueue() {
         if (SERVICE_DEBUG) Log.i(TAG, "+deInitQueue()")
         val pos = player.currentPosition
-        queueBoard.value.shutdown()
-        if (dataStore.get(PersistentQueueKey, true)) {
-            runBlocking(Dispatchers.IO) {
-                saveQueueToDisk(pos)
-            }
+        if (qbInit.value && dataStore.get(PersistentQueueKey, true)) {
+            queueSaver.enqueue(queueBoard.value.getAllQueues(), currentPosition = pos)
+        }
+        if (queueSaverDelegate.isInitialized()) {
+            runBlocking(Dispatchers.IO) { queueSaver.flush() }
         }
         // do not replace the object. Can lead to entire queue being deleted even though it is supposed to be saved already
         qbInit.value = false
         if (SERVICE_DEBUG) Log.i(TAG, "-deInitQueue()")
-    }
-
-    suspend fun saveQueueToDisk(currentPosition: Long) {
-        val initialized = qbInit.value
-        val data = queueBoard.value.getAllQueues()
-        persistQueueSnapshot(database, initialized, data, currentPosition)
     }
 
 
@@ -1310,6 +1316,7 @@ class MusicService : MediaLibraryService(),
 
     override fun onDestroy() {
         if (SERVICE_DEBUG) Log.i(TAG, "Terminating MusicService.")
+        if (::mediaLibrarySessionCallback.isInitialized) mediaLibrarySessionCallback.cancelPendingRequests()
         serviceJob.cancel()
         // Unregister before deInitQueue: cancelling the collector leaves the ConnectivityManager
         // callback registered. isInitialized guards a teardown before onCreate's async init assigned it.
@@ -1317,7 +1324,16 @@ class MusicService : MediaLibraryService(),
             connectivityObserver.unregister()
         }
         // deInitQueue reads player.currentPosition, so it must run before the player is released.
-        deInitQueue()
+        try {
+            deInitQueue()
+        } catch (error: Exception) {
+            reportException(error)
+        }
+        if (queueSaverDelegate.isInitialized()) {
+            runBlocking(Dispatchers.IO) {
+                try { queueSaver.close() } catch (error: Exception) { reportException(error) }
+            }
+        }
 
         mediaSession.player.stop()
         mediaSession.release()

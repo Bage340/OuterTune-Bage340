@@ -12,11 +12,16 @@ import com.dd3boh.outertune.models.MediaMetadata
 import java.util.ArrayDeque
 
 fun Player.togglePlayPause() {
-    if (!playWhenReady && playbackState == Player.STATE_IDLE) {
+    if (playbackState == Player.STATE_IDLE) {
         prepare()
+        playWhenReady = true
+    } else {
+        playWhenReady = !playWhenReady
     }
-    playWhenReady = !playWhenReady
 }
+
+internal fun shouldShowPauseButton(playbackState: Int, playWhenReady: Boolean): Boolean =
+    playWhenReady && (playbackState == Player.STATE_BUFFERING || playbackState == Player.STATE_READY)
 
 fun Player.toggleRepeatMode() {
     repeatMode = when (repeatMode) {

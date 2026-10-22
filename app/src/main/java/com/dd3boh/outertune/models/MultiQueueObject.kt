@@ -1,7 +1,6 @@
 package com.dd3boh.outertune.models
 
 import androidx.compose.ui.util.fastFirstOrNull
-import androidx.compose.ui.util.fastForEachIndexed
 import androidx.compose.ui.util.fastSumBy
 import androidx.media3.common.C
 
@@ -47,7 +46,7 @@ data class MultiQueueObject(
      */
     fun getCurrentSong(): MediaMetadata? {
         validateQueuePos()
-        return queue[queuePos]
+        return queue.getOrNull(queuePos)
     }
 
     /**
@@ -67,6 +66,7 @@ data class MultiQueueObject(
      */
     fun getQueuePosShuffled(): Int {
         validateQueuePos()
+        if (queue.isEmpty()) return C.INDEX_UNSET
         return if (shuffled) {
             queue[queuePos].shuffleIndex
         } else {
@@ -75,6 +75,7 @@ data class MultiQueueObject(
     }
 
     fun setCurrentQueuePos(index: Int) {
+        if (index !in queue.indices) return
         if (getQueuePosShuffled() != index) {
 
             /**
@@ -87,16 +88,17 @@ data class MultiQueueObject(
                 index
             }
 
-            queuePos = newQueuePos
+            if (newQueuePos in queue.indices) queuePos = newQueuePos
         }
     }
 
     fun validateQueuePos() {
-        if (queuePos < 0 || queuePos >= queue.size) { // I don't even...
-            // possible issues with migrating some queues, notably from 0.7.4 to newer versions. Reset shuffle parts
-            queue.fastForEachIndexed { index, s -> s.shuffleIndex = index }
-            shuffled = false
-            queuePos = 0
+        if (queuePos !in queue.indices) {
+            queuePos = when {
+                queue.isEmpty() -> C.INDEX_UNSET
+                shuffled -> queue.indexOfFirst { it.shuffleIndex == 0 }.coerceAtLeast(0)
+                else -> 0
+            }
         }
     }
 

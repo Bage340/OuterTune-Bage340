@@ -15,6 +15,7 @@ import androidx.compose.ui.util.fastFirst
 import androidx.compose.ui.util.fastFirstOrNull
 import androidx.compose.ui.util.fastForEachIndexed
 import androidx.media3.common.C
+import androidx.media3.common.Player
 import com.dd3boh.outertune.constants.PersistentQueueKey
 import com.dd3boh.outertune.constants.QUEUE_DEBUG
 import com.dd3boh.outertune.db.entities.QueueEntity
@@ -26,16 +27,6 @@ import com.dd3boh.outertune.models.MultiQueueObject
 import com.dd3boh.outertune.utils.dataStore
 import com.dd3boh.outertune.utils.get
 import kotlinx.collections.immutable.toImmutableList
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import java.util.PriorityQueue
 import kotlin.math.max
 import kotlin.math.min
 
@@ -44,16 +35,31 @@ import kotlin.math.min
  * Multiple queues manager. Methods will not automatically (re)load queues into the player unless
  * otherwise explicitly stated.
  */
-class QueueBoard(
-    private val player: MusicService,
+class QueueBoard internal constructor(
+    private val playback: () -> Player,
     val masterQueues: SnapshotStateList<MultiQueueObject> = mutableStateListOf(),
     queues: MutableList<MultiQueueObject> = ArrayList(),
-    private var maxQueues: Int
+    private var maxQueues: Int,
+    private val persist: (List<MultiQueueObject>, Set<Long>) -> Unit,
 ) {
+    constructor(
+        player: MusicService,
+        masterQueues: SnapshotStateList<MultiQueueObject> = mutableStateListOf(),
+        queues: MutableList<MultiQueueObject> = ArrayList(),
+        maxQueues: Int,
+    ) : this({ player.player }, masterQueues, queues, maxQueues, { board, members ->
+        if (player.dataStore.get(PersistentQueueKey, true)) player.queueSaver.enqueue(board, members)
+    })
+
+    private val player: Player get() = playback()
     private val TAG = QueueBoard::class.simpleName.toString()
 
     private var masterIndex: Int // current queue index
     var detachedHead = false
+    private var queueSaveDepth = 0
+    private var suppressedQueueSaves = 0
+    private var queueSaveRequested = false
+    private val changedQueueMembers = mutableSetOf<Long>()
 
     init {
         masterQueues.clear()
@@ -85,14 +91,14 @@ class QueueBoard(
      *
      * @param item
      */
-    private fun bubbleUp(item: MultiQueueObject) = bubbleUp(masterQueues.indexOf(item))
+    private fun bubbleUp(item: MultiQueueObject, saveToDb: Boolean = true) = bubbleUp(masterQueues.indexOf(item), saveToDb)
 
     /**
      * Push this queue at index to top of the master queue list, and track set this as current queue.
      *
      * @param index
      */
-    private fun bubbleUp(index: Int) {
+    private fun bubbleUp(index: Int, saveToDb: Boolean = true) {
         if (index < 0 || index >= masterQueues.size) {
             Log.w(TAG, "Bubble up index out of bounds")
             return
@@ -104,7 +110,7 @@ class QueueBoard(
         masterIndex = masterQueues.size - 1
 
         regenerateIndexes()
-        saveAllQueues(masterQueues)
+        if (saveToDb) saveAllQueues(masterQueues)
     }
 
     /**
@@ -150,7 +156,7 @@ class QueueBoard(
         delta: Boolean = true,
         continuationEndpoint: String? = null,
         startIndex: Int = 0
-    ): MultiQueueObject? {
+    ): MultiQueueObject? = batchQueueSaves {
         if (QUEUE_DEBUG)
             Log.d(
                 TAG,
@@ -158,7 +164,7 @@ class QueueBoard(
             )
 
         if (mediaList.isEmpty()) {
-            return null
+            return@batchQueueSaves null
         }
 
         val match = masterQueues.firstOrNull { it.title == title } // look for matching queue. Title is uid
@@ -183,7 +189,7 @@ class QueueBoard(
                 match.playlistId = continuationEndpoint
 
                 saveQueueSongs(match)
-                return match
+                return@batchQueueSaves match
             }
 
             // don't add songs to the queue if it's just one EXISTING song AND the new medialist is a subset of what we have
@@ -205,8 +211,8 @@ class QueueBoard(
 
                 match.playlistId = continuationEndpoint
 
-                saveQueue(match)
-                return match
+                if (shuffled) saveQueueSongs(match) else saveQueue()
+                return@batchQueueSaves match
             } else if (delta) {
                 if (QUEUE_DEBUG)
                     Log.d(TAG, "Adding to queue: delta additive")
@@ -231,12 +237,13 @@ class QueueBoard(
                 match.playlistId = continuationEndpoint
 
                 saveQueueSongs(match)
-                return match
+                return@batchQueueSaves match
             } else if (match.title.endsWith("+\u200B") || anyExts != null) { // this queue is an already an extension queue
                 if (QUEUE_DEBUG)
                     Log.d(TAG, "Adding to queue: extension queue additive")
                 // add items to existing queue unconditionally
                 if (anyExts != null) {
+                    saveQueueSongs(anyExts)
                     addSongsToQueue(anyExts, Int.MAX_VALUE, mediaList.filterNotNull(), saveToDb = false)
                     if (shuffled) {
                         shuffle(anyExts, false, true)
@@ -244,6 +251,7 @@ class QueueBoard(
                         anyExts.playlistId = continuationEndpoint
                     }
                 } else {
+                    saveQueueSongs(match)
                     addSongsToQueue(match, Int.MAX_VALUE, mediaList.filterNotNull(), saveToDb = false)
                     if (shuffled) {
                         shuffle(match, false, true)
@@ -257,11 +265,12 @@ class QueueBoard(
                 // rewrite queue
                 saveQueueSongs(anyExts ?: match)
 
-                return match
+                return@batchQueueSaves match
             } else { // make new extension queue
                 if (QUEUE_DEBUG)
                     Log.d(TAG, "Adding to queue: extension queue rename + extension queue additive")
                 // add items to existing queue unconditionally
+                saveQueueSongs(match)
                 addSongsToQueue(match, Int.MAX_VALUE, mediaList.filterNotNull(), saveToDb = false)
                 if (shuffled) {
                     shuffle(match, false, true)
@@ -274,7 +283,7 @@ class QueueBoard(
                 // rewrite queue
                 saveQueueSongs(match)
 
-                return match
+                return@batchQueueSaves match
             }
         } else {
             // add entirely new queue
@@ -305,7 +314,7 @@ class QueueBoard(
             }
 
             saveQueueSongs(newQueue)
-            return newQueue
+            return@batchQueueSaves newQueue
         }
     }
 
@@ -327,7 +336,7 @@ class QueueBoard(
         pos: Int,
         mediaList: List<MediaMetadata>,
         saveToDb: Boolean = true,
-    ) {
+    ): Unit = batchQueueSaves(publish = saveToDb) {
         val listPos = if (pos < 0) {
             0
         } else if (pos > q.getSize()) {
@@ -357,22 +366,14 @@ class QueueBoard(
             q.queue.addAll(listPos, mediaList)
         }
 
-        // adding before current playing song requires tracking new index
-        if (q.getQueuePosShuffled() >= listPos) {
-            if (q.shuffled) {
-                // shuffle index current song + add size
-                val newIndex = q.queue[q.queuePos].shuffleIndex + mediaList.size
-                q.queuePos = q.queue.indexOf(q.queue.fastFirst { it.shuffleIndex == newIndex })
-            } else {
-                q.queuePos += mediaList.size
-            }
+        if (!q.shuffled && q.queuePos >= listPos) {
+            q.queuePos += mediaList.size
         }
-
-        setCurrQueue(q, false)
 
         if (saveToDb) {
             saveQueueSongs(q)
         }
+        setCurrQueue(q, false)
 
     }
 
@@ -398,7 +399,7 @@ class QueueBoard(
      */
     fun removeSong(item: MultiQueueObject, index: Int): Boolean {
         var ret = false
-        val currentMediaItemIndex = player.player.currentMediaItemIndex
+        val currentMediaItemIndex = player.currentMediaItemIndex
         var newQueuePos = item.getQueuePosShuffled()
 
         if (item.shuffled) {
@@ -452,9 +453,7 @@ class QueueBoard(
                 masterIndex = -1
             }
 
-            CoroutineScope(Dispatchers.IO).launch {
-                player.database.deleteQueue(match.id)
-            }
+            saveAllQueues(masterQueues)
         } else {
             Log.w(TAG, "Cannot find queue to delete: ${item.title}")
         }
@@ -559,10 +558,10 @@ class QueueBoard(
 
         item.shuffled = true
 
+        bubbleUp(item, saveToDb = false)
         if (!bypassSaveToDb) {
             saveQueueSongs(item)
         }
-        bubbleUp(item)
         return item.queuePos
     }
 
@@ -626,7 +625,7 @@ class QueueBoard(
     ): Int {
         val items = queue.getCurrentQueueShuffled()
         var newQueuePos = queue.getQueuePosShuffled()
-        val currentMediaItemIndex = player.player.currentMediaItemIndex
+        val currentMediaItemIndex = player.currentMediaItemIndex
 
         // update current position only if the move will affect it
         if (currentMediaItemIndex >= min(fromIndex, toIndex) && currentMediaItemIndex <= max(fromIndex, toIndex)) {
@@ -699,10 +698,11 @@ class QueueBoard(
 
     fun renameQueue(queue: MultiQueueObject, newName: String) {
         val found = masterQueues.any { it == queue }
-        if (found) {
+        if (found && queue.title != newName) {
             val oldIndex = masterQueues.indexOf(queue)
             val q = masterQueues.removeAt(oldIndex)
             masterQueues.add(oldIndex, q.copy(title = newName))
+            saveQueue()
 
             if (QUEUE_DEBUG)
                 Log.d(TAG, "Renamed queue from \"${queue.title}\" to \"$newName\"")
@@ -755,7 +755,7 @@ class QueueBoard(
         )
 
         if (item == null || item.queue.isEmpty()) {
-            player.player.setMediaItems(ArrayList())
+            player.setMediaItems(ArrayList())
             return null
         }
 
@@ -770,46 +770,46 @@ class QueueBoard(
         Log.d(
             TAG, "Setting current queue. in bounds: ${queuePos >= 0 && queuePos < mediaItems.size}, " +
                     "queuePos: $queuePos, real queuePos: ${realQueuePos}, lastSongPos: $lastSongPos" +
-                    "ids: ${player.player.currentMetadata?.id}, ${mediaItems[queuePos].id}"
+                    "ids: ${player.currentMetadata?.id}, ${mediaItems[queuePos].id}"
         )
         /**
          * current playing == jump target, do seamlessly
          */
         val seamlessSupported = (queuePos < mediaItems.size)
-                && player.player.currentMetadata?.id == mediaItems[queuePos].id
+                && player.currentMetadata?.id == mediaItems[queuePos].id
         if (seamlessSupported) {
             Log.d(TAG, "Trying seamless queue switch. Is first song?: ${queuePos == 0}")
-            val playerIndex = player.player.currentMediaItemIndex
+            val playerIndex = player.currentMediaItemIndex
 
             if (queuePos == 0) {
-                val playerItemCount = player.player.mediaItemCount
+                val playerItemCount = player.mediaItemCount
                 // player.player.replaceMediaItems seems to stop playback so we
                 // remove all songs except the currently playing one and then add the list of new items
                 if (playerIndex < playerItemCount - 1) {
-                    player.player.removeMediaItems(playerIndex + 1, playerItemCount)
+                    player.removeMediaItems(playerIndex + 1, playerItemCount)
                 }
                 if (playerIndex > 0) {
-                    player.player.removeMediaItems(0, playerIndex)
+                    player.removeMediaItems(0, playerIndex)
                 }
                 // add all songs except the first one since it is already present and playing
-                player.player.addMediaItems(mediaItems.drop(1).map { it.toMediaItem() })
+                player.addMediaItems(mediaItems.drop(1).map { it.toMediaItem() })
             } else {
                 // replace items up to current playing, then replace items after current
-                player.player.replaceMediaItems(
+                player.replaceMediaItems(
                     0, playerIndex,
                     mediaItems.subList(0, queuePos).map { it.toMediaItem() })
-                player.player.replaceMediaItems(
+                player.replaceMediaItems(
                     queuePos + 1, Int.MAX_VALUE,
                     mediaItems.subList(queuePos + 1, mediaItems.size).map { it.toMediaItem() })
             }
         } else {
             Log.d(TAG, "Seamless is not supported. Loading songs in directly")
-            player.player.setMediaItems(mediaItems.map { it.toMediaItem() }, queuePos, lastSongPos)
+            player.setMediaItems(mediaItems.map { it.toMediaItem() }, queuePos, lastSongPos)
         }
 
         bubbleUp(item)
-        if (player.player.shuffleModeEnabled != item.shuffled) {
-            player.player.shuffleModeEnabled = item.shuffled
+        if (player.shuffleModeEnabled != item.shuffled) {
+            player.shuffleModeEnabled = item.shuffled
         }
         return queuePos
     }
@@ -822,7 +822,7 @@ class QueueBoard(
     fun setCurrQueuePosIndex(index: Int) {
         getCurrentQueue()?.let {
             it.setCurrentQueuePos(index)
-            saveQueue(it)
+            saveQueue()
         }
     }
 
@@ -833,99 +833,39 @@ class QueueBoard(
      * ========================
      */
 
-    class PriorityJob(val priority: Int, val job: Job) : Comparable<PriorityJob> {
-        override fun compareTo(other: PriorityJob): Int = this.priority - other.priority
-    }
-
-    var queueEntity = PriorityQueue<PriorityJob>()
-    var queueSongMap = PriorityQueue<PriorityJob>()
-    var jobActive = Mutex()
-    val coroutineScope = CoroutineScope(Dispatchers.IO)
-
-    /**
-     * Execute the most recent save request, with a 5 second delay from function call
-     */
-    private suspend fun databaseDispatcher() {
-        Log.d(TAG, "Starting database save task")
-        if (jobActive.isLocked) {
-            Log.d(TAG, "Database save task is already active, aborting")
-            return
-        }
-
-        jobActive.withLock {
-            while (queueEntity.isNotEmpty() || queueSongMap.isNotEmpty()) {
-                runBlocking {
-                    delay(5000L)
-                }
-                Log.d(TAG, "Running database save task")
-
-                // saving songs nukes the queue entity in the process, about it shouldn't matter since are same queue object
-                if (!queueSongMap.isEmpty()) {
-                    queueSongMap.last().job.start()
-                    queueSongMap.clear()
-                    continue
-                }
-
-                if (!queueEntity.isEmpty()) {
-                    queueEntity.last().job.start()
-                    queueEntity.clear()
-                    continue
-                }
-            }
-        }
-        Log.d(TAG, "Exiting database save task")
-    }
-
-    fun shutdown() {
-        queueSongMap.clear()
-        queueEntity.clear()
-    }
-
     private fun saveQueueSongs(mq: MultiQueueObject) {
-        if (player.dataStore.get(PersistentQueueKey, true)) {
-            queueSongMap.add(
-                PriorityJob(
-                    0,
-                    coroutineScope.launch(start = CoroutineStart.DEFAULT) {
-                        player.database.saveQueue(mq)
-                    }
-                )
-            )
-            CoroutineScope(Dispatchers.IO).launch {
-                databaseDispatcher()
-            }
-        }
+        requestQueueSave(masterQueues, setOf(mq.id))
     }
 
-    private fun saveQueue(mq: MultiQueueObject) {
-        if (player.dataStore.get(PersistentQueueKey, true)) {
-            queueEntity.add(
-                PriorityJob(
-                    0,
-                    coroutineScope.launch(start = CoroutineStart.DEFAULT) {
-                        player.database.updateQueue(mq)
-                    }
-                )
-            )
-            CoroutineScope(Dispatchers.IO).launch {
-                databaseDispatcher()
-            }
-        }
-    }
+    private fun saveQueue() = saveAllQueues(masterQueues)
 
     private fun saveAllQueues(mq: MutableList<MultiQueueObject>) {
-        if (player.dataStore.get(PersistentQueueKey, true)) {
-            queueEntity.add(
-                // we select most recent task, therefore "lowest" numeric priority at the end of the list == "highest" priority
-                PriorityJob(
-                    -1,
-                    coroutineScope.launch(start = CoroutineStart.DEFAULT) {
-                        player.database.updateAllQueues(mq)
-                    }
-                )
-            )
-            CoroutineScope(Dispatchers.IO).launch {
-                databaseDispatcher()
+        requestQueueSave(mq, emptySet())
+    }
+
+    private fun requestQueueSave(queues: List<MultiQueueObject>, members: Set<Long>) {
+        if (suppressedQueueSaves > 0) return
+        if (queueSaveDepth == 0) {
+            persist(queues, members)
+        } else {
+            queueSaveRequested = true
+            changedQueueMembers.addAll(members)
+        }
+    }
+
+    private inline fun <Result> batchQueueSaves(publish: Boolean = true, action: () -> Result): Result {
+        queueSaveDepth++
+        if (!publish) suppressedQueueSaves++
+        try {
+            return action()
+        } finally {
+            if (!publish) suppressedQueueSaves--
+            queueSaveDepth--
+            if (queueSaveDepth == 0 && queueSaveRequested) {
+                val members = changedQueueMembers.toSet()
+                changedQueueMembers.clear()
+                queueSaveRequested = false
+                persist(masterQueues, members)
             }
         }
     }
