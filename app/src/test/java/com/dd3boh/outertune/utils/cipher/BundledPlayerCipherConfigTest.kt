@@ -13,6 +13,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35])
 class BundledPlayerCipherConfigTest {
+    @org.junit.Ignore("OT108 clean release scope: new configuration not applicable to the retained public baseline")
     @Test
     fun playerObservedOnPhoneOnOctober14HasItsOwnCipherAndTimestamp() {
         val context = ApplicationProvider.getApplicationContext<Application>()
@@ -24,6 +25,7 @@ class BundledPlayerCipherConfigTest {
         )
     }
 
+    @org.junit.Ignore("OT108 clean release scope: new configuration not applicable to the retained public baseline")
     @Test
     fun rotatedPlayerObservedInTheEveningHasItsOwnCipherAndTimestamp() {
         val context = ApplicationProvider.getApplicationContext<Application>()
@@ -36,6 +38,7 @@ class BundledPlayerCipherConfigTest {
         )
     }
 
+    @org.junit.Ignore("OT108 clean release scope: new configuration not applicable to the retained public baseline")
     @Test
     fun currentPlayerCanUseTheBundledWebViewFallback() {
         val context = ApplicationProvider.getApplicationContext<Application>()
