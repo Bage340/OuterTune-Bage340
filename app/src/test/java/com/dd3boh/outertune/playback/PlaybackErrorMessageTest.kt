@@ -27,18 +27,27 @@ class PlaybackErrorMessageTest {
     }
 
     @Test
-    fun wrappedRemoteFailureShowsUnavailableStreamAndKeepsDiagnostics() {
-        val error = wrapped(PlaybackException.ERROR_CODE_REMOTE_ERROR)
-
-        assertEquals(R.string.error_no_stream, playbackErrorMessageResource(error))
+    fun confirmedResolverOutcomeShowsNoStreamAndKeepsDiagnostics() {
+        val error = ExoPlaybackException.createForSource(
+            IOException("Resolver wrapper", NoConfirmedAudioStream("mediaId=PocoMiss001, localPath=/private/music")),
+            PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+        )
+        assertEquals(R.string.media_source_failure_no_stream, playbackErrorMessageResource(error))
         assertTrue(error.stackTraceToString().contains("mediaId=PocoMiss001"))
         assertTrue(error.stackTraceToString().contains("localPath=/private/music"))
     }
 
     @Test
-    fun wrappedNetworkFailureShowsNetworkMessage() {
+    fun explicitAccessRestrictionIsNotMistakenForAnOfflineDevice() {
+        assertEquals(R.string.media_source_failure_restricted, playbackErrorMessageResource(
+            wrapped(com.dd3boh.outertune.utils.YTPlayerUtils.ACCESS_RESTRICTED)
+        ))
+    }
+
+    @Test
+    fun wrappedConnectionFailureDoesNotClaimTheEntireDeviceIsOffline() {
         assertEquals(
-            R.string.error_no_internet,
+            R.string.media_source_failure_connection,
             playbackErrorMessageResource(wrapped(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED)),
         )
     }
@@ -46,7 +55,7 @@ class PlaybackErrorMessageTest {
     @Test
     fun wrappedTimeoutShowsTimeoutMessage() {
         assertEquals(
-            R.string.error_timeout,
+            R.string.media_source_failure_timeout,
             playbackErrorMessageResource(wrapped(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT)),
         )
     }
@@ -59,7 +68,7 @@ class PlaybackErrorMessageTest {
             PlaybackException.ERROR_CODE_REMOTE_ERROR,
         )
 
-        assertEquals(R.string.error_no_internet, playbackErrorMessageResource(error))
+        assertEquals(R.string.media_source_failure_connection, playbackErrorMessageResource(error))
     }
 
     @Test
@@ -73,6 +82,10 @@ class PlaybackErrorMessageTest {
         assertEquals(
             R.string.error_unknown,
             playbackErrorMessageResource(wrapped(PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND)),
+        )
+        assertEquals(
+            R.string.error_unknown,
+            playbackErrorMessageResource(wrapped(PlaybackException.ERROR_CODE_REMOTE_ERROR)),
         )
     }
 

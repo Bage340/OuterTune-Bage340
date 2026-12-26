@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.Output
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator
@@ -65,6 +66,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.dd3boh.outertune.LocalMenuState
 import com.dd3boh.outertune.LocalPlayerAwareWindowInsets
+import com.dd3boh.outertune.LocalSnackbarHostState
 import com.dd3boh.outertune.MainActivity
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.CONTENT_TYPE_HEADER
@@ -81,6 +83,7 @@ import com.dd3boh.outertune.constants.PlaylistSortTypeKey
 import com.dd3boh.outertune.constants.PlaylistViewTypeKey
 import com.dd3boh.outertune.constants.ShowLikedAndDownloadedPlaylist
 import com.dd3boh.outertune.db.entities.PlaylistEntity
+import com.dd3boh.outertune.db.entities.PlaylistFolderMutationStatus
 import com.dd3boh.outertune.ui.component.ChipsRow
 import com.dd3boh.outertune.ui.component.EmptyPlaceholder
 import com.dd3boh.outertune.ui.component.LazyColumnScrollbar
@@ -106,6 +109,7 @@ import com.dd3boh.outertune.utils.rememberEnumPreference
 import com.dd3boh.outertune.utils.rememberPreference
 import com.dd3boh.outertune.utils.PlaylistFolders
 import com.dd3boh.outertune.viewmodels.LibraryPlaylistsViewModel
+import com.dd3boh.outertune.viewmodels.PlaylistFolderAction
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -117,6 +121,7 @@ fun LibraryPlaylistsScreen(
     if (UI_DEBUG) Log.v("LibraryPlaylistsScreen", "LP_RC-1")
     val context = LocalContext.current
     val menuState = LocalMenuState.current
+    val snackbarHost = LocalSnackbarHostState.current
     val coroutineScope = rememberCoroutineScope()
 
     var filter by rememberEnumPreference(PlaylistFilterKey, PlaylistFilter.LIBRARY)
@@ -135,6 +140,32 @@ fun LibraryPlaylistsScreen(
     val playlists = folderPage?.playlists
     val currentPath = folderPage?.path ?: PlaylistFolders.ROOT
     val canNavigateUp = folderPage?.canNavigateUp == true
+    val folderNotice by viewModel.folderNotice.collectAsState()
+    LaunchedEffect(folderPage?.request, folderPage?.path) {
+        folderPage?.let(viewModel::repairPlaylistFolderPage)
+    }
+    folderNotice?.let { notice ->
+        val messageRes = when (notice.status) {
+            PlaylistFolderMutationStatus.APPLIED -> when (notice.action) {
+                PlaylistFolderAction.CREATE -> R.string.playlist_folder_created_result
+                PlaylistFolderAction.RENAME -> R.string.playlist_folder_renamed_result
+                PlaylistFolderAction.MOVE -> R.string.playlist_folder_moved_result
+                PlaylistFolderAction.REMOVE -> R.string.playlist_folder_removed_result
+            }
+            PlaylistFolderMutationStatus.UNCHANGED -> R.string.playlist_folder_unchanged_result
+            PlaylistFolderMutationStatus.NAME_IN_USE -> R.string.playlist_folder_duplicate_result
+            PlaylistFolderMutationStatus.SOURCE_MISSING -> R.string.playlist_folder_source_missing_result
+            PlaylistFolderMutationStatus.DESTINATION_MISSING -> R.string.playlist_folder_destination_missing_result
+            PlaylistFolderMutationStatus.INVALID -> R.string.playlist_folder_invalid_result
+            PlaylistFolderMutationStatus.STALE_PAGE -> R.string.playlist_folder_stale_page_result
+            PlaylistFolderMutationStatus.FAILED -> R.string.playlist_folder_failure_result
+        }
+        val message = stringResource(messageRes)
+        LaunchedEffect(notice.id, message, snackbarHost) {
+            snackbarHost.showSnackbar(message, duration = SnackbarDuration.Long)
+            viewModel.acknowledgeFolderNotice(notice.id)
+        }
+    }
     val isSyncingRemotePlaylists by viewModel.isSyncingRemotePlaylists.collectAsState()
     val pullRefreshState = rememberPullToRefreshState()
 
@@ -145,9 +176,11 @@ fun LibraryPlaylistsScreen(
     val lazyGridState = rememberLazyGridState()
 
     var transferRequest by remember { mutableStateOf<LibraryTransferRequest?>(null) }
-    LibraryTransferHost(transferRequest) { transferRequest = null }
+    LibraryTransferHost(transferRequest, importScope = if (libraryFilterContent != null) "library-playlists-import" else "playlists-import") {
+        transferRequest = null
+    }
     var showCreatePlaylistDialog by rememberSaveable { mutableStateOf(false) }
-    var showCreateFolderDialog by rememberSaveable { mutableStateOf(false) }
+    var createFolderParent by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) { viewModel.syncPlaylists() }
 
@@ -158,16 +191,13 @@ fun LibraryPlaylistsScreen(
         )
     }
 
-    if (showCreateFolderDialog) {
+    createFolderParent?.let { parent ->
         TextFieldDialog(
             icon = { Icon(Icons.Rounded.Folder, contentDescription = null) },
             title = { Text(stringResource(R.string.create_folder)) },
             isInputValid = PlaylistFolders::validName,
-            onDone = {
-                viewModel.createFolder(it)
-                showCreateFolderDialog = false
-            },
-            onDismiss = { showCreateFolderDialog = false },
+            onDone = { viewModel.createFolder(parent, it) },
+            onDismiss = { createFolderParent = null },
         )
     }
 
@@ -276,7 +306,7 @@ fun LibraryPlaylistsScreen(
                         DropdownItem(
                             title = stringResource(R.string.create_folder),
                             leadingIcon = { Icon(Icons.Rounded.Folder, null) },
-                            action = { showCreateFolderDialog = true }
+                            action = { createFolderParent = currentPath }
                         ),
                         DropdownItem(
                             title = stringResource(R.string.import_playlist),
@@ -295,12 +325,13 @@ fun LibraryPlaylistsScreen(
     }
 
     val showFolderMenu: (String) -> Unit = { path ->
+        val origin = currentPath
         menuState.show {
             PlaylistFolderMenu(
                 path = path,
-                onRename = { viewModel.renameFolder(path, it) },
-                onMove = { viewModel.moveFolder(path, it) },
-                onDelete = { viewModel.deleteFolder(path) },
+                onRename = { viewModel.renameFolder(origin, path, it) },
+                onMove = { viewModel.moveFolder(origin, path, it) },
+                onDelete = { viewModel.deleteFolder(origin, path) },
                 onDismiss = menuState::dismiss,
             )
         }

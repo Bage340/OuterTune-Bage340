@@ -302,6 +302,12 @@
     <string name="playlist_library_empty">V tomto zozname nie sú skladby na pridanie.</string>
     <string name="playlist_library_failed">Skladby zo zoznamu sa nepodarilo pridať do knižnice.</string>
     <string name="playlist_library_in_progress">Pridávanie skladieb zo zoznamu do knižnice…</string>
+    <string name="playlist_add_progress">Pridané %1$d z %2$d skladieb</string>
+    <string name="playlist_add_preparing">Príprava skladieb…</string>
+    <string name="playlist_add_reconciling">Kontrola zmien playlistu…</string>
+    <string name="playlist_add_failed">Pridávanie sa zastavilo. Potvrdené skladby boli zachované; pred ďalším pokusom skontrolujte playlist.</string>
+    <string name="playlist_add_reconciliation_failed">Playlist sa nepodarilo skontrolovať. Pred ďalším pridávaním ho synchronizujte.</string>
+    <string name="playlist_add_busy">Tento playlist sa už aktualizuje.</string>
     <string name="download_parallelism_title">Paralelné sťahovanie</string>
     <string name="download_parallelism_description">Sťahujte až 3 skladby naraz. Viac skladieb môže zvýšiť počet chýb siete.</string>
     <string name="download_shared_directory_warning">Pre stabilnú a preview verziu používajte rôzne priečinky sťahovania, aby obe aplikácie nezapisovali do rovnakých súborov.</string>
@@ -316,4 +322,18 @@
     <string name="transfer_exported">Export dokončený</string>
     <string name="transfer_imported">Importovaných nových skladieb: %1$d; položiek playlistov: %2$d</string>
     <string name="transfer_failed">Prenos zlyhal</string>
+    <string name="playback_witness_title">Kontrola zvukového streamu</string>
+    <string name="playback_witness_start">Spustiť kontrolu</string>
+    <string name="playback_witness_stop">Zastaviť kontrolu</string>
+    <string name="playback_witness_waiting">Čaká sa na nové zvukové dáta…</string>
+    <string name="playback_witness_no_proof">Žiadne potvrdené zvukové bajty zo siete</string>
+    <string name="playback_witness_bytes">Potvrdený zvuk zo siete: %1$d bajtov</string>
+    <string name="download_cache_check">Skontrolovať vyrovnávaciu pamäť sťahovania</string>
+    <string name="download_cache_checking">Číta sa miestna vyrovnávacia pamäť…</string>
+    <string name="download_cache_complete">Úplné pokrytie vo vyrovnávacej pamäti</string>
+    <string name="download_cache_partial">Čiastočné pokrytie vo vyrovnávacej pamäti</string>
+    <string name="download_cache_unstable">Vyrovnávacia pamäť sťahovania sa počas kontroly zmenila</string>
+    <string name="download_cache_unknown">Vyrovnávaciu pamäť sťahovania sa nepodarilo overiť</string>
+    <string name="download_cache_limit">Vyrovnávacia pamäť sťahovania prekračuje limit kontroly</string>
+    <string name="download_cache_witness">%1$d z %2$d bajtov v %3$d rozsahoch\nSHA-256: %4$s</string>
 </resources>

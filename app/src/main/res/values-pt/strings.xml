@@ -293,6 +293,12 @@
     <string name="playlist_library_empty">Esta lista não tem músicas para adicionar.</string>
     <string name="playlist_library_failed">Não foi possível adicionar as músicas da lista à biblioteca.</string>
     <string name="playlist_library_in_progress">A adicionar as músicas da lista à biblioteca…</string>
+    <string name="playlist_add_progress">Adicionadas %1$d de %2$d músicas</string>
+    <string name="playlist_add_preparing">A preparar músicas…</string>
+    <string name="playlist_add_reconciling">A verificar alterações na lista de reprodução…</string>
+    <string name="playlist_add_failed">A adição foi interrompida. As músicas confirmadas foram mantidas; verifique a lista antes de tentar novamente.</string>
+    <string name="playlist_add_reconciliation_failed">Não foi possível verificar a lista de reprodução. Sincronize-a antes de voltar a adicionar músicas.</string>
+    <string name="playlist_add_busy">Esta lista de reprodução já está a ser atualizada.</string>
     <string name="download_parallelism_title">Transferências paralelas</string>
     <string name="download_parallelism_description">Transfira até 3 músicas ao mesmo tempo. Mais transferências podem aumentar os erros de rede.</string>
     <string name="download_shared_directory_warning">Use pastas de transferência diferentes para as versões estável e de pré-visualização para evitar que ambas as aplicações escrevam nos mesmos ficheiros.</string>
@@ -307,4 +313,18 @@
     <string name="transfer_exported">Exportação concluída</string>
     <string name="transfer_imported">Foram importadas %1$d faixas novas e %2$d entradas de listas de reprodução</string>
     <string name="transfer_failed">Falha na transferência</string>
+    <string name="playback_witness_title">Verificação do fluxo de áudio</string>
+    <string name="playback_witness_start">Iniciar verificação</string>
+    <string name="playback_witness_stop">Parar verificação</string>
+    <string name="playback_witness_waiting">A aguardar novos dados de áudio…</string>
+    <string name="playback_witness_no_proof">Nenhum byte de áudio da rede confirmado</string>
+    <string name="playback_witness_bytes">Áudio confirmado da rede: %1$d bytes</string>
+    <string name="download_cache_check">Verificar a cache da transferência</string>
+    <string name="download_cache_checking">A ler a cache local…</string>
+    <string name="download_cache_complete">Cobertura completa na cache</string>
+    <string name="download_cache_partial">Cobertura parcial na cache</string>
+    <string name="download_cache_unstable">A cache da transferência mudou durante a verificação</string>
+    <string name="download_cache_unknown">Não foi possível verificar a cache da transferência</string>
+    <string name="download_cache_limit">A cache da transferência excede o limite de verificação</string>
+    <string name="download_cache_witness">%1$d de %2$d bytes em %3$d intervalos\nSHA-256: %4$s</string>
 </resources>

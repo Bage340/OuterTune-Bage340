@@ -1,7 +1,6 @@
 package com.dd3boh.outertune.models
 
 import androidx.compose.ui.util.fastFirstOrNull
-import androidx.compose.ui.util.fastForEachIndexed
 import androidx.compose.ui.util.fastSumBy
 import androidx.media3.common.C
 
@@ -24,7 +23,24 @@ data class MultiQueueObject(
      * Song id to start watch endpoint
      */
     var playlistId: String? = null,
+    var isActive: Boolean = false,
 ) {
+
+    internal fun repairShuffleOrder() {
+        val seen = BooleanArray(queue.size)
+        var invalid = false
+        for (song in queue) {
+            val rank = song.shuffleIndex
+            if (rank !in seen.indices || seen[rank]) {
+                invalid = true
+                break
+            }
+            seen[rank] = true
+        }
+        if (!invalid) return
+        queue.withIndex().sortedWith(compareBy({ it.value.shuffleIndex }, { it.index }))
+            .forEachIndexed { index, song -> song.value.shuffleIndex = index }
+    }
 
     /**
      * Retrieve the current queue in list form, with shuffle state taken in account
@@ -47,7 +63,7 @@ data class MultiQueueObject(
      */
     fun getCurrentSong(): MediaMetadata? {
         validateQueuePos()
-        return queue[queuePos]
+        return queue.getOrNull(queuePos)
     }
 
     /**
@@ -67,6 +83,7 @@ data class MultiQueueObject(
      */
     fun getQueuePosShuffled(): Int {
         validateQueuePos()
+        if (queue.isEmpty()) return C.INDEX_UNSET
         return if (shuffled) {
             queue[queuePos].shuffleIndex
         } else {
@@ -75,6 +92,7 @@ data class MultiQueueObject(
     }
 
     fun setCurrentQueuePos(index: Int) {
+        if (index !in queue.indices) return
         if (getQueuePosShuffled() != index) {
 
             /**
@@ -87,16 +105,21 @@ data class MultiQueueObject(
                 index
             }
 
-            queuePos = newQueuePos
+            if (newQueuePos in queue.indices) {
+                queuePos = newQueuePos
+                lastSongPos = C.TIME_UNSET
+            }
         }
     }
 
     fun validateQueuePos() {
-        if (queuePos < 0 || queuePos >= queue.size) { // I don't even...
-            // possible issues with migrating some queues, notably from 0.7.4 to newer versions. Reset shuffle parts
-            queue.fastForEachIndexed { index, s -> s.shuffleIndex = index }
-            shuffled = false
-            queuePos = 0
+        if (queuePos !in queue.indices) {
+            queuePos = when {
+                queue.isEmpty() -> C.INDEX_UNSET
+                shuffled -> queue.indexOfFirst { it.shuffleIndex == 0 }.coerceAtLeast(0)
+                else -> 0
+            }
+            lastSongPos = C.TIME_UNSET
         }
     }
 

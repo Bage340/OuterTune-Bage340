@@ -58,22 +58,18 @@ fun CreatePlaylistDialog(
         initialTextFieldValue = TextFieldValue(initialTextFieldValue ?: ""),
         onDismiss = onDismiss,
         onDone = { playlistName ->
-            coroutineScope.launch(Dispatchers.IO) {
-                val browseId = if (syncedPlaylist)
-                    YouTube.createPlaylist(playlistName)
-                else null
-
+            // The local write must be handed to the database executor before the dialog's
+            // rememberCoroutineScope is cancelled by dismissal. No network is needed for it.
+            if (!allowSyncing || !syncedPlaylist) {
                 database.query {
-                    insert(
-                        PlaylistEntity(
-                            name = playlistName,
-                            browseId = browseId,
-                            bookmarkedAt = LocalDateTime.now(),
-                            isEditable = true,
-                            isLocal = !syncedPlaylist, // && check that all songs are non-local
-                            path = PlaylistFolders.canonical(folderPath),
-                        )
-                    )
+                    insert(PlaylistEntity(name = playlistName, bookmarkedAt = LocalDateTime.now(),
+                        isEditable = true, isLocal = true, path = PlaylistFolders.canonical(folderPath)))
+                }
+            } else coroutineScope.launch(Dispatchers.IO) {
+                val browseId = YouTube.createPlaylist(playlistName)
+                database.query {
+                    insert(PlaylistEntity(name = playlistName, browseId = browseId, bookmarkedAt = LocalDateTime.now(),
+                        isEditable = true, isLocal = false, path = PlaylistFolders.canonical(folderPath)))
                 }
             }
         },

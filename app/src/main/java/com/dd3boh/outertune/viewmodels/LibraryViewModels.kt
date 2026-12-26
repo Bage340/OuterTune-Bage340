@@ -13,7 +13,6 @@ package com.dd3boh.outertune.viewmodels
 
 import android.content.Context
 import android.util.Log
-import androidx.compose.runtime.mutableStateListOf
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -57,6 +56,7 @@ import com.dd3boh.outertune.db.entities.Album
 import com.dd3boh.outertune.db.entities.Artist
 import com.dd3boh.outertune.db.entities.Playlist
 import com.dd3boh.outertune.db.entities.PlaylistFolderEntity
+import com.dd3boh.outertune.db.entities.PlaylistFolderMutationStatus
 import com.dd3boh.outertune.db.entities.Song
 import com.dd3boh.outertune.extensions.toEnum
 import com.dd3boh.outertune.models.DirectoryTree
@@ -72,6 +72,7 @@ import com.dd3boh.outertune.utils.scanners.LocalMediaScanner.Companion.refreshLo
 import com.zionhuang.innertube.YouTube
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -84,6 +85,9 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.time.Duration
 import java.time.LocalDateTime
 import java.time.ZoneOffset
@@ -133,8 +137,6 @@ class LocalLibraryViewModel @Inject constructor(
     @ApplicationContext context: Context,
     private val database: MusicDatabase,
 ) : ViewModel() {
-    val filteredSongs = mutableStateListOf<Song>()
-
     val localSongs: StateFlow<List<Song>?> = combine(
         database.allLocalSongsFlow(),
         context.dataStore.data
@@ -192,16 +194,8 @@ class LocalLibraryViewModel @Inject constructor(
         }
         .stateIn(viewModelScope, SharingStarted.Lazily, null)
 
-    fun search(query: String) {
-        if (query.isBlank()) {
-            filteredSongs.clear()
-            return
-        }
-        viewModelScope.launch(Dispatchers.IO) {
-            val result = database.searchSongsAllLocal(query).first()
-            filteredSongs.clear()
-            filteredSongs.addAll(result)
-        }
+    suspend fun search(query: String): List<Song> = if (query.isBlank()) emptyList() else withContext(Dispatchers.IO) {
+        database.searchSongsAllLocal(query).first()
     }
 
     private fun sortLocalSongs(
@@ -231,11 +225,13 @@ class LibraryFoldersViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
     val TAG = LibraryFoldersViewModel::class.simpleName.toString()
-    val path = savedStateHandle.get<String>("path")?.replace(';', '/') ?: STORAGE_ROOT
+    val path = savedStateHandle.get<String>("path")?.let {
+        // Navigation decodes the path argument. Retain the old separator encoding for restored routes.
+        if (it.startsWith('/')) it else it.replace(';', '/')
+    } ?: STORAGE_ROOT
 
     val localSongDirectoryTree: MutableStateFlow<DirectoryTree> = MutableStateFlow(getDirectoryTree(path))
     val localSongDtSongCount = MutableStateFlow(0)
-    val filteredSongs = mutableStateListOf<Song>()
 
     var uiInit = false
     var lastLocalScan = 0L
@@ -259,17 +255,8 @@ class LibraryFoldersViewModel @Inject constructor(
         localSongDtSongCount.value = database.localSongCountInPath(dir ?: path).first()
     }
 
-    /**
-     * Update filteredSongs with search query
-     */
-    fun searchInDir(query: String, dir: String = path) {
-        if (query.isNotBlank()) {
-            viewModelScope.launch(Dispatchers.IO) {
-                val dbSongs = database.searchSongsAllLocalInDir(dir, query).first()
-                filteredSongs.clear()
-                filteredSongs.addAll(dbSongs)
-            }
-        }
+    suspend fun searchInDir(query: String): List<Song> = if (query.isBlank()) emptyList() else withContext(Dispatchers.IO) {
+        database.searchSongsAllLocalInDir(path, query).first()
     }
 }
 
@@ -305,10 +292,10 @@ class LibraryArtistsViewModel @Inject constructor(
                 artists
                     ?.map { it.artist }
                     ?.filter {
-                        it.thumbnailUrl == null || Duration.between(
+                        !it.isLocal && it.isYouTubeArtist && (it.thumbnailUrl == null || Duration.between(
                             it.lastUpdateTime,
                             LocalDateTime.now()
-                        ) > Duration.ofDays(10)
+                        ) > Duration.ofDays(10))
                     }
                     ?.forEach { artist ->
                         YouTube.artist(artist.id).onSuccess { artistPage ->
@@ -397,18 +384,25 @@ class LibraryPlaylistsViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Lazily, null)
 
     private val currentPath = savedStateHandle.getStateFlow(CURRENT_PATH_KEY, PlaylistFolders.ROOT)
+    private val folderMutationLock = Mutex()
+    private val _folderNotice = MutableStateFlow<PlaylistFolderNotice?>(null)
+    internal val folderNotice: StateFlow<PlaylistFolderNotice?> = _folderNotice
+    private var nextFolderNoticeId = 0L
 
-    val folderPage = combine(allPlaylists, database.playlistFolders(), currentPath) { playlists, folders, path ->
+    val folderPage = combine(allPlaylists, database.playlistFolders(), currentPath) { playlists, folders, request ->
         if (playlists == null) return@combine null
+        val paths = folders.map(PlaylistFolderEntity::path)
+        val resolved = PlaylistFolders.existingPage(request, paths)
         val contents = PlaylistFolders.contents(
-            parent = path,
+            parent = resolved,
             playlistPaths = playlists.map { it.playlist.path },
-            folderPaths = folders.map(PlaylistFolderEntity::path),
+            folderPaths = paths,
         )
         PlaylistFolderPage(
-            path = path,
+            path = resolved,
             playlists = contents.playlistIndexes.map(playlists::get),
             folders = contents.folderPaths,
+            request = request,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -416,29 +410,60 @@ class LibraryPlaylistsViewModel @Inject constructor(
         savedStateHandle[CURRENT_PATH_KEY] = PlaylistFolders.canonical(path)
     }
 
-    fun navigateUp() = navigateTo(PlaylistFolders.parent(currentPath.value))
+    fun navigateUp() = navigateTo(PlaylistFolders.parent(folderPage.value?.path ?: currentPath.value))
 
-    fun createFolder(name: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            database.createPlaylistFolder(currentPath.value, name)
+    internal fun repairPlaylistFolderPage(page: PlaylistFolderPage) {
+        if (currentPath.value == page.request && page.path != page.request && folderPage.value == page) {
+            navigateTo(page.path)
         }
     }
 
-    fun renameFolder(path: String, name: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            database.renamePlaylistFolder(path, name)
-        }
+    internal fun acknowledgeFolderNotice(id: Long) {
+        if (_folderNotice.value?.id == id) _folderNotice.value = null
     }
 
-    fun moveFolder(path: String, destinationParent: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            database.movePlaylistFolder(path, destinationParent)
-        }
+    fun createFolder(origin: String, name: String) = mutateFolder(origin, PlaylistFolderAction.CREATE) {
+        database.createPlaylistFolderResult(origin, name)
     }
 
-    fun deleteFolder(path: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            database.deletePlaylistFolder(path)
+    fun renameFolder(origin: String, path: String, name: String) = mutateFolder(origin, PlaylistFolderAction.RENAME) {
+        database.renamePlaylistFolderResult(path, name)
+    }
+
+    fun moveFolder(origin: String, path: String, destinationParent: String) =
+        mutateFolder(origin, PlaylistFolderAction.MOVE) {
+            database.movePlaylistFolderResult(path, destinationParent)
+        }
+
+    fun deleteFolder(origin: String, path: String) = mutateFolder(origin, PlaylistFolderAction.REMOVE) {
+        database.deletePlaylistFolderResult(path)
+    }
+
+    private fun mutateFolder(
+        origin: String,
+        action: PlaylistFolderAction,
+        mutation: () -> PlaylistFolderMutationStatus,
+    ) {
+        fun ownsOrigin(): Boolean {
+            val current = folderPage.value
+            return PlaylistFolders.ownsPage(origin, current?.path, current?.request, currentPath.value)
+        }
+        // Capture the form's owner now and validate it once more before the serial transaction starts.
+        val submittedHere = ownsOrigin()
+        val id = ++nextFolderNoticeId
+        viewModelScope.launch {
+            folderMutationLock.withLock {
+                val status = if (!submittedHere || !ownsOrigin()) PlaylistFolderMutationStatus.STALE_PAGE
+                else try {
+                    withContext(Dispatchers.IO) { mutation() }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Log.e("PlaylistFolders", "Could not apply a virtual folder action", error)
+                    PlaylistFolderMutationStatus.FAILED
+                }
+                _folderNotice.value = PlaylistFolderNotice(id, action, status)
+            }
         }
     }
 
@@ -451,10 +476,19 @@ class LibraryPlaylistsViewModel @Inject constructor(
     }
 }
 
+internal enum class PlaylistFolderAction { CREATE, RENAME, MOVE, REMOVE }
+
+internal data class PlaylistFolderNotice(
+    val id: Long,
+    val action: PlaylistFolderAction,
+    val status: PlaylistFolderMutationStatus,
+)
+
 data class PlaylistFolderPage(
     val path: String,
     val playlists: List<Playlist>,
     val folders: List<String>,
+    val request: String,
 ) {
     val canNavigateUp: Boolean
         get() = path != PlaylistFolders.ROOT
@@ -518,7 +552,7 @@ class ArtistSongsViewModel @Inject constructor(
     database: MusicDatabase,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
-    private val artistId = savedStateHandle.get<String>("artistId")!!
+    internal val artistId = checkNotNull(savedStateHandle.get<String>("artistId"))
     val artist = database.artist(artistId)
         .stateIn(viewModelScope, SharingStarted.Lazily, null)
 

@@ -202,6 +202,7 @@ fun TextFieldDialog(
     singleLine: Boolean = true,
     maxLines: Int = if (singleLine) 1 else 10,
     isInputValid: (String) -> Boolean = { it.isNotEmpty() },
+    inputError: (String) -> String? = { null },
     keyboardType: KeyboardType = KeyboardType.Text,
     onDone: (String) -> Unit,
     onDismiss: () -> Unit,
@@ -210,6 +211,8 @@ fun TextFieldDialog(
     val (textFieldValue, onTextFieldValueChange) = remember {
         mutableStateOf(initialTextFieldValue)
     }
+    val errorText = inputError(textFieldValue.text)
+    val canSubmit = isInputValid(textFieldValue.text) && errorText == null
 
     val focusRequester = remember {
         FocusRequester()
@@ -231,7 +234,7 @@ fun TextFieldDialog(
             }
 
             TextButton(
-                enabled = isInputValid(textFieldValue.text),
+                enabled = canSubmit,
                 onClick = {
                     onDismiss()
                     onDone(textFieldValue.text)
@@ -247,6 +250,8 @@ fun TextFieldDialog(
             placeholder = placeholder,
             singleLine = singleLine,
             maxLines = maxLines,
+            isError = errorText != null,
+            supportingText = errorText?.let { message -> { Text(message) } },
             colors = OutlinedTextFieldDefaults.colors(),
             keyboardOptions = KeyboardOptions(
                 imeAction = if (singleLine) ImeAction.Done else ImeAction.None,
@@ -254,8 +259,10 @@ fun TextFieldDialog(
             ),
             keyboardActions = KeyboardActions(
                 onDone = {
-                    onDone(textFieldValue.text)
-                    onDismiss()
+                    if (canSubmit) {
+                        onDone(textFieldValue.text)
+                        onDismiss()
+                    }
                 }
             ),
             modifier = Modifier

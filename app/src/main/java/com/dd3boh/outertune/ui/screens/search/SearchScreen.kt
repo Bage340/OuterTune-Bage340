@@ -39,13 +39,13 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -71,6 +71,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import com.dd3boh.outertune.LocalDatabase
 import com.dd3boh.outertune.LocalPlayerAwareWindowInsets
 import com.dd3boh.outertune.LocalPlayerConnection
+import com.dd3boh.outertune.LocalSnackbarHostState
+import com.dd3boh.outertune.LocalExactMusicLinkNotice
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.AppBarHeight
 import com.dd3boh.outertune.constants.DEFAULT_ENABLED_TABS
@@ -93,6 +95,7 @@ import com.dd3boh.outertune.utils.get
 import com.dd3boh.outertune.utils.rememberEnumPreference
 import com.dd3boh.outertune.utils.rememberPreference
 import com.dd3boh.outertune.utils.urlEncode
+import com.dd3boh.outertune.viewmodels.LibrarySearchInput
 import com.dd3boh.outertune.youtubeNavigator
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -121,10 +124,20 @@ fun SearchBarContainer(
 
     val navigationItems = remember { Screens.getScreens(enabledTabs) }
     val searchBarFocusRequester = remember { FocusRequester() }
-    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarHostState = LocalSnackbarHostState.current
+    val exactMusicLinkNotice = LocalExactMusicLinkNotice.current
 
-    val (query, onQueryChange) = rememberSaveable(stateSaver = TextFieldValue.Saver) {
-        mutableStateOf(TextFieldValue())
+    val queryState = rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
+    val query = queryState.value
+    val libraryOwner = remember { Any() }
+    var libraryRevision by remember { mutableLongStateOf(0L) }
+    var leavingLibrary by remember { mutableStateOf(false) }
+    LaunchedEffect(searchSource) {
+        if (searchSource != SearchSource.LOCAL) leavingLibrary = false
+    }
+    val onQueryChange: (TextFieldValue) -> Unit = { next ->
+        if (next.text != queryState.value.text) libraryRevision++
+        queryState.value = next
     }
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -133,6 +146,7 @@ fun SearchBarContainer(
         mutableStateOf(false)
     }
     val onSearchActiveChange: (Boolean) -> Unit = { newActive ->
+        if (newActive != searchActive) libraryRevision++
         searchActive = newActive
         if (!newActive) {
             focusManager.clearFocus()
@@ -154,7 +168,8 @@ fun SearchBarContainer(
                         coroutineScope,
                         playerConnection,
                         snackbarHostState,
-                        it.toUri()
+                        it.toUri(),
+                        exactMusicLinkNotice = exactMusicLinkNotice,
                     )
                 ) {
                     // don't do anything
@@ -266,8 +281,11 @@ fun SearchBarContainer(
                     }
                     IconButton(
                         onClick = {
-                            searchSource =
-                                if (searchSource == SearchSource.ONLINE) SearchSource.LOCAL else SearchSource.ONLINE
+                            libraryRevision++
+                            val next = if (searchSource == SearchSource.ONLINE) SearchSource.LOCAL else SearchSource.ONLINE
+                            // The stored enum updates asynchronously. Do not retain local actions until that write returns.
+                            leavingLibrary = next != SearchSource.LOCAL
+                            searchSource = next
                         }
                     ) {
                         Icon(
@@ -305,13 +323,23 @@ fun SearchBarContainer(
                 modifier = Modifier
                     .fillMaxSize()
                     .navigationBarsPadding()
-            ) { searchSource ->
-                when (searchSource) {
-                    SearchSource.LOCAL -> LocalSearchScreen(
-                        query = query.text,
-                        navController = navController,
-                        onDismiss = { onSearchActiveChange(false) },
-                    )
+            ) { displayedSource ->
+                when (displayedSource) {
+                    SearchSource.LOCAL -> {
+                        val route = navBackStackEntry
+                        val input = if (searchActive && searchSource == SearchSource.LOCAL && !leavingLibrary)
+                            LibrarySearchInput(query.text, libraryOwner, libraryRevision) else null
+                        LocalSearchScreen(
+                            input = input,
+                            isInputCurrent = { expected ->
+                                searchActive && searchSource == SearchSource.LOCAL && !leavingLibrary &&
+                                    expected.owner === libraryOwner && expected.revision == libraryRevision &&
+                                    expected.text == queryState.value.text && navController.currentBackStackEntry === route
+                            },
+                            navController = navController,
+                            onDismiss = { onSearchActiveChange(false) },
+                        )
+                    }
 
                     SearchSource.ONLINE -> OnlineSearchScreen(
                         query = query.text,
@@ -324,7 +352,8 @@ fun SearchBarContainer(
                                     coroutineScope,
                                     playerConnection,
                                     snackbarHostState,
-                                    it.toUri()
+                                    it.toUri(),
+                                    exactMusicLinkNotice = exactMusicLinkNotice,
                                 )
                             ) {
                                 return@OnlineSearchScreen

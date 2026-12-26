@@ -1,2 +1,17 @@
 <?xml version='1.0' encoding='utf-8'?>
-<resources />
+<resources>
+    <string name="playback_witness_title">Провера аудио тока</string>
+    <string name="playback_witness_start">Покрени проверу</string>
+    <string name="playback_witness_stop">Заустави проверу</string>
+    <string name="playback_witness_waiting">Чекање нових аудио података…</string>
+    <string name="playback_witness_no_proof">Нема потврђених аудио бајтова са мреже</string>
+    <string name="playback_witness_bytes">Потврђен звук са мреже: %1$d бајтова</string>
+    <string name="download_cache_check">Провери кеш преузимања</string>
+    <string name="download_cache_checking">Читање локалног кеша…</string>
+    <string name="download_cache_complete">Потпуна покривеност кешом</string>
+    <string name="download_cache_partial">Делимична покривеност кешом</string>
+    <string name="download_cache_unstable">Кеш преузимања се променио током провере</string>
+    <string name="download_cache_unknown">Кеш преузимања није могуће проверити</string>
+    <string name="download_cache_limit">Кеш преузимања премашује ограничење провере</string>
+    <string name="download_cache_witness">%1$d од %2$d бајтова у %3$d опсега\nSHA-256: %4$s</string>
+</resources>

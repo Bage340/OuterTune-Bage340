@@ -11,7 +11,6 @@ package com.dd3boh.outertune.ui.player
 
 import android.annotation.SuppressLint
 import android.content.ClipData
-import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -51,6 +50,7 @@ import com.dd3boh.outertune.constants.DarkModeKey
 import com.dd3boh.outertune.constants.PlayerBackgroundStyle
 import com.dd3boh.outertune.constants.PlayerBackgroundStyleKey
 import com.dd3boh.outertune.playback.playbackErrorMessageResource
+import com.dd3boh.outertune.playback.safeExistingPlaybackDetails
 import com.dd3boh.outertune.ui.utils.fadingEdge
 import com.dd3boh.outertune.utils.rememberEnumPreference
 
@@ -59,6 +59,7 @@ import com.dd3boh.outertune.utils.rememberEnumPreference
 fun ThumbnailPlaybackError(
     error: PlaybackException,
     retry: () -> Unit,
+    retryEnabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val clipboardManager = LocalClipboard.current
@@ -83,6 +84,7 @@ fun ThumbnailPlaybackError(
     }
 
     var showStackTrace by remember(error) { mutableStateOf(false) }
+    val safeDetails = remember(error) { safeExistingPlaybackDetails(error, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE) }
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -109,7 +111,7 @@ fun ThumbnailPlaybackError(
                 style = MaterialTheme.typography.bodyMedium
             )
         }
-        TextButton(onClick = retry) {
+        TextButton(onClick = retry, enabled = retryEnabled) {
             Text(
                 text = stringResource(R.string.retry),
                 color = textColor,
@@ -128,7 +130,7 @@ fun ThumbnailPlaybackError(
         }
         AnimatedVisibility(showStackTrace) {
             Text(
-                text = error.stackTraceToString(),
+                text = safeDetails,
                 color = textColor,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier
@@ -136,11 +138,9 @@ fun ThumbnailPlaybackError(
                     .pointerInput(error) {
                         detectTapGestures(
                             onTap = {
-                                val systemInfo =
-                                    "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) | ${BuildConfig.FLAVOR}\n${BuildConfig.APPLICATION_ID} | ${BuildConfig.BUILD_TYPE}\n${Build.BRAND} ${Build.DEVICE} (${Build.MODEL})\n${Build.VERSION.SDK_INT} (${Build.ID})\n\n"
                                 val clipData = ClipData.newPlainText(
                                     "OuterTune player error",
-                                    AnnotatedString(systemInfo + "OuterTune player error\n\n" + error.stackTraceToString())
+                                    AnnotatedString(safeDetails)
                                 )
                                 clipboardManager.nativeClipboard.setPrimaryClip(clipData)
                             }

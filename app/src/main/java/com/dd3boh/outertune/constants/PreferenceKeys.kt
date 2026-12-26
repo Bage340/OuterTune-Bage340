@@ -71,6 +71,7 @@ val AudioNormalizationKey = booleanPreferencesKey("audioNormalization")
 val IgnoreAudioFocusKey = booleanPreferencesKey("ignoreAudioFocus")
 val AutoLoadMoreKey = booleanPreferencesKey("autoLoadMore")
 val KeepAliveKey = booleanPreferencesKey("keepAlive")
+internal const val DEFAULT_STOP_MUSIC_ON_TASK_CLEAR = true
 val StopMusicOnTaskClearKey = booleanPreferencesKey("stopMusicOnTaskClear")
 
 val PlayerVolumeKey = floatPreferencesKey("playerVolume")

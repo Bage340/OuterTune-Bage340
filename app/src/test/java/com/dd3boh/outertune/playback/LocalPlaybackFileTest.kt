@@ -90,4 +90,41 @@ class LocalPlaybackFileTest {
         val audio = temporaryFolder.newFile("download.mka")
         assertEquals(audio, findLocalPlaybackFile(song(audio.path, local = false), null))
     }
+
+    @Test
+    fun coldResumeRechecksAnUnavailableOrEmptyOwnedPath() {
+        val source = temporaryFolder.root.resolve("temporarily-unavailable.wav")
+        val queue = song(source.absolutePath)
+        assertTrue(isKnownLocalResumeUnavailable(queue, queue))
+        assertTrue(source.createNewFile())
+        assertTrue(isKnownLocalResumeUnavailable(queue, queue))
+        source.writeBytes(byteArrayOf(1, 2))
+        assertFalse(isKnownLocalResumeUnavailable(queue, queue))
+    }
+
+    @Test
+    fun coldResumeHonorsReadableDatabaseAndLegacyQueueFallbacks() {
+        val stale = temporaryFolder.root.resolve("stale.wav").absolutePath
+        val fresh = temporaryFolder.newFile("fresh.wav").also { it.writeBytes(byteArrayOf(1)) }
+        assertFalse(isKnownLocalResumeUnavailable(song(fresh.toURI().toString()), song(stale)))
+        assertFalse(isKnownLocalResumeUnavailable(song(stale), song(artwork = fresh.absolutePath)))
+    }
+
+    @Test
+    fun onlyAProvenRegularFileFailureOutranksExistingPlaybackHandling() {
+        val stale = temporaryFolder.root.resolve("missing.wav").absolutePath
+        val document = "content://com.example.test/audio"
+        assertFalse(isKnownLocalResumeUnavailable(song(stale), song(document)))
+        assertFalse(isKnownLocalResumeUnavailable(song(document), song(stale)))
+        assertFalse(isKnownLocalResumeUnavailable(null, song(local = false, path = stale)))
+        assertFalse(isKnownLocalResumeUnavailable(null, song(path = null)))
+        assertTrue(isKnownLocalResumeUnavailable(null, song(temporaryFolder.root.absolutePath)))
+    }
+
+    @Test
+    fun existingEmptyFirstCandidateIsReportedRatherThanSilentlySwitchingSources() {
+        val empty = temporaryFolder.newFile("empty.wav")
+        val other = temporaryFolder.newFile("other.wav").also { it.writeBytes(byteArrayOf(1)) }
+        assertTrue(isKnownLocalResumeUnavailable(song(empty.path), song(other.path)))
+    }
 }

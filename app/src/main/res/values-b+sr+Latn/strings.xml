@@ -293,6 +293,12 @@
     <string name="playlist_library_empty">Na ovoj plejlisti nema pesama za dodavanje.</string>
     <string name="playlist_library_failed">Nije moguće dodati pesme sa plejliste u biblioteku.</string>
     <string name="playlist_library_in_progress">Dodavanje pesama sa plejliste u biblioteku…</string>
+    <string name="playlist_add_progress">Dodato je %1$d od %2$d pesama</string>
+    <string name="playlist_add_preparing">Priprema pesama…</string>
+    <string name="playlist_add_reconciling">Provera promena plejliste…</string>
+    <string name="playlist_add_failed">Dodavanje je zaustavljeno. Potvrđene pesme su sačuvane; proverite plejlistu pre ponovnog pokušaja.</string>
+    <string name="playlist_add_reconciliation_failed">Nije moguće proveriti plejlistu. Sinhronizujte je pre ponovnog dodavanja.</string>
+    <string name="playlist_add_busy">Ova plejlista se već ažurira.</string>
     <string name="download_parallelism_title">Paralelna preuzimanja</string>
     <string name="download_parallelism_description">Preuzmite do 3 pjesme istovremeno. Više preuzimanja može povećati broj mrežnih grešaka.</string>
     <string name="download_shared_directory_warning">Koristite različite foldere za preuzimanje za stabilnu i probnu verziju kako biste spriječili da obje aplikacije upisuju iste datoteke.</string>
@@ -307,4 +313,18 @@
     <string name="transfer_exported">Izvoz je završen</string>
     <string name="transfer_imported">Uvezeno novih pjesama: %1$d; stavki playliste: %2$d</string>
     <string name="transfer_failed">Prijenos nije uspio</string>
+    <string name="playback_witness_title">Provera audio toka</string>
+    <string name="playback_witness_start">Pokreni proveru</string>
+    <string name="playback_witness_stop">Zaustavi proveru</string>
+    <string name="playback_witness_waiting">Čekanje novih audio podataka…</string>
+    <string name="playback_witness_no_proof">Nema potvrđenih audio bajtova sa mreže</string>
+    <string name="playback_witness_bytes">Potvrđen zvuk sa mreže: %1$d bajtova</string>
+    <string name="download_cache_check">Proveri keš preuzimanja</string>
+    <string name="download_cache_checking">Čitanje lokalnog keša…</string>
+    <string name="download_cache_complete">Potpuna pokrivenost kešom</string>
+    <string name="download_cache_partial">Delimična pokrivenost kešom</string>
+    <string name="download_cache_unstable">Keš preuzimanja se promenio tokom provere</string>
+    <string name="download_cache_unknown">Keš preuzimanja nije moguće proveriti</string>
+    <string name="download_cache_limit">Keš preuzimanja premašuje ograničenje provere</string>
+    <string name="download_cache_witness">%1$d od %2$d bajtova u %3$d opsega\nSHA-256: %4$s</string>
 </resources>

@@ -441,6 +441,65 @@ class PlaylistResponseTest {
         }
     }
 
+    @Test fun boundedSnapshotRejectsInitialOverflowBeforeAnyContinuationRead() = runBlocking {
+        response = initial("[$header]", shelf("[$song,${inlineToken("next")}]"))
+        val first = YouTube.playlist("PLfixture")
+        var requests = 0
+        continuationResponse = { requests++; error("Overflow must stop before requesting more songs") }
+        assertTrue(first.completed(maxSongs = 0).exceptionOrNull() is IllegalArgumentException)
+        assertEquals(0, requests)
+        assertEquals(1, first.getOrThrow().songs.size)
+    }
+
+    @Test fun boundedSnapshotStopsAtOverflowWithoutFetchingLaterPages() = runBlocking {
+        response = initial("[$header]", shelf("[$song,${inlineToken("next")}]"))
+        val first = YouTube.playlist("PLfixture")
+        var requests = 0
+        continuationResponse = {
+            requests++
+            """{"responseContext":{},"continuationContents":{"musicPlaylistShelfContinuation":{"contents":[$song,${song.replace("song-1", "song-2")},${inlineToken("later")}]}}}"""
+        }
+        assertTrue(first.completed(maxSongs = 2).exceptionOrNull() is IllegalArgumentException)
+        assertEquals(1, requests)
+        assertEquals(1, first.getOrThrow().songs.size)
+    }
+
+    @Test fun boundedExactLimitKeepsOccurrencesAndConsumesRecommendationsSeparately() = runBlocking {
+        response = initial("[$header]", shelf("[$song,${inlineToken("songs-next")}]"), metadata("section-next"))
+        val first = YouTube.playlist("PLfixture")
+        var requests = 0
+        continuationResponse = { token ->
+            requests++
+            when (token) {
+                "songs-next" -> """{"responseContext":{},"continuationContents":{"musicPlaylistShelfContinuation":{"contents":[${song.replace("set-1", "set-2")}]}}}"""
+                "section-next" -> sectionResponse("[$playlistCard]")
+                else -> error("Unexpected continuation")
+            }
+        }
+        val result = first.completed(maxSongs = 2).getOrThrow()
+        assertEquals(listOf("song-1", "song-1"), result.songs.map { it.id })
+        assertEquals(listOf("set-1", "set-2"), result.songs.map { it.setVideoId })
+        assertEquals(2, requests)
+        assertNull(result.continuation)
+    }
+
+    @Test fun boundedEmptySnapshotAcceptsZeroButRejectsNegativeLimit() = runBlocking {
+        response = initial("[$header]", shelf("[]"))
+        val first = YouTube.playlist("PLfixture")
+        assertTrue(first.completed(maxSongs = 0).getOrThrow().songs.isEmpty())
+        assertTrue(first.completed(maxSongs = -1).exceptionOrNull() is IllegalArgumentException)
+    }
+
+    @Test fun boundedSnapshotPropagatesCancellation() = runBlocking {
+        try {
+            Result.failure<com.zionhuang.innertube.pages.PlaylistPage>(CancellationException("Synthetic cancellation"))
+                .completed(maxSongs = 1)
+            fail("Cancellation must propagate")
+        } catch (cancelled: CancellationException) {
+            assertEquals("Synthetic cancellation", cancelled.message)
+        }
+    }
+
     private suspend fun sectionInitial(): Result<com.zionhuang.innertube.pages.PlaylistPage> {
         response = initial("[$header]", shelf("[$song]"), metadata("section-next"))
         return YouTube.playlist("PLfixture")

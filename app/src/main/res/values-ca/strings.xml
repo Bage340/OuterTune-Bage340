@@ -293,6 +293,12 @@
     <string name="playlist_library_empty">Aquesta llista no té cançons per afegir.</string>
     <string name="playlist_library_failed">No s\'han pogut afegir les cançons de la llista a la biblioteca.</string>
     <string name="playlist_library_in_progress">S\'estan afegint les cançons de la llista a la biblioteca…</string>
+    <string name="playlist_add_progress">S’han afegit %1$d de %2$d cançons</string>
+    <string name="playlist_add_preparing">S’estan preparant les cançons…</string>
+    <string name="playlist_add_reconciling">S’estan comprovant els canvis de la llista de reproducció…</string>
+    <string name="playlist_add_failed">S’ha aturat l’addició. S’han conservat les cançons confirmades; comprova la llista abans de tornar-ho a intentar.</string>
+    <string name="playlist_add_reconciliation_failed">No s’ha pogut comprovar la llista de reproducció. Sincronitza-la abans de tornar a afegir-hi cançons.</string>
+    <string name="playlist_add_busy">Aquesta llista de reproducció ja s’està actualitzant.</string>
     <string name="download_parallelism_title">Baixades simultànies</string>
     <string name="download_parallelism_description">Baixa fins a 3 cançons alhora. Si en baixes més, poden augmentar els errors de xarxa.</string>
     <string name="download_shared_directory_warning">Fes servir carpetes de baixada diferents per a les versions estable i de previsualització per evitar que totes dues aplicacions escriguin als mateixos fitxers.</string>
@@ -307,4 +313,18 @@
     <string name="transfer_exported">Exportació completada</string>
     <string name="transfer_imported">S\'han importat %1$d pistes noves i %2$d entrades de llistes de reproducció</string>
     <string name="transfer_failed">La transferència ha fallat</string>
+    <string name="playback_witness_title">Comprovació del flux d’àudio</string>
+    <string name="playback_witness_start">Inicia la comprovació</string>
+    <string name="playback_witness_stop">Atura la comprovació</string>
+    <string name="playback_witness_waiting">S’estan esperant dades d’àudio noves…</string>
+    <string name="playback_witness_no_proof">No s’ha confirmat cap byte d’àudio de la xarxa</string>
+    <string name="playback_witness_bytes">Àudio de xarxa confirmat: %1$d bytes</string>
+    <string name="download_cache_check">Comprova la memòria cau de la baixada</string>
+    <string name="download_cache_checking">S’està llegint la memòria cau local…</string>
+    <string name="download_cache_complete">Cobertura completa de la memòria cau</string>
+    <string name="download_cache_partial">Cobertura parcial de la memòria cau</string>
+    <string name="download_cache_unstable">La memòria cau de la baixada ha canviat durant la comprovació</string>
+    <string name="download_cache_unknown">No s’ha pogut verificar la memòria cau de la baixada</string>
+    <string name="download_cache_limit">La memòria cau de la baixada supera el límit de comprovació</string>
+    <string name="download_cache_witness">%1$d de %2$d bytes en %3$d intervals\nSHA-256: %4$s</string>
 </resources>

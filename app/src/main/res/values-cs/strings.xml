@@ -293,6 +293,12 @@
     <string name="playlist_library_empty">V tomto playlistu nejsou žádné skladby k přidání.</string>
     <string name="playlist_library_failed">Skladby z playlistu se nepodařilo přidat do knihovny.</string>
     <string name="playlist_library_in_progress">Přidávání skladeb z playlistu do knihovny…</string>
+    <string name="playlist_add_progress">Přidáno %1$d z %2$d skladeb</string>
+    <string name="playlist_add_preparing">Příprava skladeb…</string>
+    <string name="playlist_add_reconciling">Kontrola změn playlistu…</string>
+    <string name="playlist_add_failed">Přidávání bylo zastaveno. Potvrzené skladby byly zachovány; před dalším pokusem zkontrolujte playlist.</string>
+    <string name="playlist_add_reconciliation_failed">Playlist se nepodařilo zkontrolovat. Před dalším přidáváním jej synchronizujte.</string>
+    <string name="playlist_add_busy">Tento playlist se již aktualizuje.</string>
     <string name="download_parallelism_title">Paralelní stahování</string>
     <string name="download_parallelism_description">Stahujte až 3 skladby současně. Více stahování může zvýšit počet chyb sítě.</string>
     <string name="download_shared_directory_warning">Pro stabilní a preview verzi použijte různé složky pro stahování, aby obě aplikace nezapisovaly do stejných souborů.</string>
@@ -307,4 +313,18 @@
     <string name="transfer_exported">Export dokončen</string>
     <string name="transfer_imported">Importováno nových skladeb: %1$d; položek playlistů: %2$d</string>
     <string name="transfer_failed">Přenos se nezdařil</string>
+    <string name="playback_witness_title">Kontrola zvukového streamu</string>
+    <string name="playback_witness_start">Spustit kontrolu</string>
+    <string name="playback_witness_stop">Zastavit kontrolu</string>
+    <string name="playback_witness_waiting">Čeká se na nová zvuková data…</string>
+    <string name="playback_witness_no_proof">Žádné potvrzené zvukové bajty ze sítě</string>
+    <string name="playback_witness_bytes">Potvrzená zvuková data ze sítě: %1$d bajtů</string>
+    <string name="download_cache_check">Zkontrolovat mezipaměť stahování</string>
+    <string name="download_cache_checking">Čtení místní mezipaměti…</string>
+    <string name="download_cache_complete">Úplné pokrytí v mezipaměti</string>
+    <string name="download_cache_partial">Částečné pokrytí v mezipaměti</string>
+    <string name="download_cache_unstable">Mezipaměť stahování se během kontroly změnila</string>
+    <string name="download_cache_unknown">Mezipaměť stahování se nepodařilo ověřit</string>
+    <string name="download_cache_limit">Mezipaměť stahování překračuje limit kontroly</string>
+    <string name="download_cache_witness">%1$d z %2$d bajtů v %3$d rozsazích\nSHA-256: %4$s</string>
 </resources>

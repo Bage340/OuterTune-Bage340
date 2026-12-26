@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -34,7 +33,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -49,11 +47,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -95,12 +90,15 @@ import com.dd3boh.outertune.constants.TopBarInsets
 import com.dd3boh.outertune.db.entities.Song
 import com.dd3boh.outertune.models.DirectoryTree
 import com.dd3boh.outertune.models.toMediaMetadata
-import com.dd3boh.outertune.playback.queues.ListQueue
 import com.dd3boh.outertune.ui.component.FloatingFooter
 import com.dd3boh.outertune.ui.component.LazyColumnScrollbar
 import com.dd3boh.outertune.ui.component.ScrollToTopManager
 import com.dd3boh.outertune.ui.component.SelectHeader
 import com.dd3boh.outertune.ui.component.SortHeader
+import com.dd3boh.outertune.ui.component.VisibleRowsRequest
+import com.dd3boh.outertune.ui.component.VisibleRowsResult
+import com.dd3boh.outertune.ui.component.VisibleSelection
+import com.dd3boh.outertune.ui.component.VisibleSelectionScope
 import com.dd3boh.outertune.ui.component.button.IconButton
 import com.dd3boh.outertune.ui.component.button.IconTextButton
 import com.dd3boh.outertune.ui.component.button.ResizableIconButton
@@ -108,6 +106,8 @@ import com.dd3boh.outertune.ui.component.items.SongFolderItem
 import com.dd3boh.outertune.ui.component.items.SongListItem
 import com.dd3boh.outertune.ui.component.shimmer.ListItemPlaceHolder
 import com.dd3boh.outertune.ui.component.shimmer.ShimmerHost
+import com.dd3boh.outertune.ui.component.rememberLocalQueueActions
+import com.dd3boh.outertune.ui.component.rememberVisibleSelectionKeys
 import com.dd3boh.outertune.ui.menu.FolderMenu
 import com.dd3boh.outertune.ui.screens.Screens
 import com.dd3boh.outertune.ui.utils.MEDIA_PERMISSION_LEVEL
@@ -115,19 +115,18 @@ import com.dd3boh.outertune.ui.utils.STORAGE_ROOT
 import com.dd3boh.outertune.ui.utils.backToMain
 import com.dd3boh.outertune.ui.utils.canNavigateUp
 import com.dd3boh.outertune.utils.fixFilePath
+import com.dd3boh.outertune.utils.urlEncode
 import com.dd3boh.outertune.utils.numberToAlpha
 import com.dd3boh.outertune.utils.rememberEnumPreference
 import com.dd3boh.outertune.utils.rememberPreference
 import com.dd3boh.outertune.viewmodels.LibraryFoldersViewModel
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.ZoneOffset
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class, FlowPreview::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FolderScreen(
     navController: NavController,
@@ -193,7 +192,7 @@ fun FolderScreen(
         }
     }
 
-    val mutableSongs = remember {
+    val mutableSongs = remember(viewModel.path) {
         mutableStateListOf<Song>()
     }
     val mutableSubdirs = remember {
@@ -208,37 +207,52 @@ fun FolderScreen(
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue())
     }
-    val filteredSongs = remember { viewModel.filteredSongs }
     val focusRequester = remember { FocusRequester() }
+    val localQueueActions = rememberLocalQueueActions(
+        Triple(currDir.getFullPath(), isSearching, if (isSearching) query.text else "")
+    ) ?: return
+
     LaunchedEffect(isSearching) {
         if (isSearching) {
             focusRequester.requestFocus()
         }
     }
 
-    LaunchedEffect(query) {
-        snapshotFlow { query }.debounce { 300L }.collectLatest {
-            viewModel.searchInDir(query.text)
+    val selectionScope = VisibleSelectionScope(viewModel.path, query.text.takeIf { isSearching })
+    val searchRequest = remember(selectionScope, currDir) { VisibleRowsRequest(selectionScope) }
+    var searchResult by remember { mutableStateOf<VisibleRowsResult<Song>?>(null) }
+    LaunchedEffect(searchRequest) {
+        searchResult = null
+        val searchText = searchRequest.scope.query
+        if (!searchText.isNullOrBlank()) {
+            delay(300)
+            searchResult = VisibleRowsResult(searchRequest, viewModel.searchInDir(searchText))
         }
     }
+    val displayedSongs = when {
+        currDir.isSkeleton -> emptyList()
+        isSearching -> searchResult?.rowsFor(searchRequest).orEmpty()
+        else -> mutableSongs.toList()
+    }
 
-    // multiselect
+    // Row rendering and the footer consume the same ordered snapshot.
+    val visibleSelection = remember(displayedSongs) { VisibleSelection(displayedSongs, Song::id) }
     var inSelectMode by rememberSaveable { mutableStateOf(false) }
-    val selection = rememberSaveable(
-        saver = listSaver<MutableList<String>, String>(
-            save = { it.toList() },
-            restore = { it.toMutableStateList() }
-        )
-    ) { mutableStateListOf() }
+    val selection = rememberVisibleSelectionKeys(selectionScope)
     val onExitSelectionMode = {
         inSelectMode = false
         selection.clear()
     }
 
+    val onExitSearch = {
+        onExitSelectionMode()
+        isSearching = false
+        query = TextFieldValue()
+    }
     if (inSelectMode) {
         BackHandler(onBack = onExitSelectionMode)
     } else if (isSearching) {
-        BackHandler(onBack = { isSearching = false })
+        BackHandler(onBack = onExitSearch)
     }
 
     LaunchedEffect(sortType, sortDescending, currDir) {
@@ -418,30 +432,33 @@ fun FolderScreen(
                         Row(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            val songCount = if (isSearching) displayedSongs.size else subDirSongCount
                             Text(
-                                text = pluralStringResource(R.plurals.n_song, subDirSongCount, subDirSongCount),
+                                text = pluralStringResource(R.plurals.n_song, songCount, songCount),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.secondary,
                                 modifier = Modifier.padding(end = 8.dp)
                             )
-                            Spacer(Modifier.width(4.dp))
-                            IconButton(
-                                onClick = {
-                                    menuState.show {
-                                        FolderMenu(
-                                            folder = currDir,
-                                            coroutineScope = coroutineScope,
-                                            navController = navController,
-                                            onDismiss = menuState::dismiss
-                                        )
+                            if (!isSearching) {
+                                Spacer(Modifier.width(4.dp))
+                                IconButton(
+                                    onClick = {
+                                        menuState.show {
+                                            FolderMenu(
+                                                folder = currDir,
+                                                navController = navController,
+                                                onDismiss = menuState::dismiss,
+                                                localQueueActions = localQueueActions,
+                                            )
+                                        }
+                                        haptic.performHapticFeedback(HapticFeedbackType.Companion.ContextClick)
                                     }
-                                    haptic.performHapticFeedback(HapticFeedbackType.Companion.ContextClick)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.MoreVert,
+                                        contentDescription = null
+                                    )
                                 }
-                            ) {
-                                Icon(
-                                    Icons.Rounded.MoreVert,
-                                    contentDescription = null
-                                )
                             }
                         }
                     }
@@ -480,7 +497,7 @@ fun FolderScreen(
                             modifier = Modifier
                                 .combinedClickable {
                                     val route =
-                                        Screens.Folders.route + "/" + folder.getFullSquashedDir().replace('/', ';')
+                                        Screens.Folders.route + "/" + folder.getFullSquashedDir().urlEncode()
                                     navController.navigate(route)
                                 }
                                 .animateItem(),
@@ -516,7 +533,7 @@ fun FolderScreen(
             // all songs get listed here
             val thumbnailSize = (ListThumbnailSize.value * density.density).roundToInt()
             itemsIndexed(
-                items = if (isSearching) filteredSongs else mutableSongs,
+                items = displayedSongs,
                 key = { _, item -> item.id },
                 contentType = { _, _ -> CONTENT_TYPE_SONG }
             ) { index, song ->
@@ -532,21 +549,20 @@ fun FolderScreen(
                     onSelectedChange = {
                         inSelectMode = true
                         if (it) {
-                            selection.add(song.id)
+                            if (song.id !in selection) selection.add(song.id)
                         } else {
                             selection.remove(song.id)
                         }
                     },
                     swipeEnabled = swipeEnabled,
+                    localQueueActions = localQueueActions,
 
                     thumbnailSize = thumbnailSize,
                     onPlay = {
-                        playerConnection.playQueue(
-                            ListQueue(
-                                title = currDir.currentDir.substringAfterLast('/'),
-                                items = mutableSongs.map { it.toMediaMetadata() },
-                                startIndex = mutableSongs.indexOf(song)
-                            )
+                        localQueueActions.play(
+                            title = currDir.currentDir.substringAfterLast('/'),
+                            songs = displayedSongs,
+                            selectedIndex = index,
                         )
                     },
                     modifier = Modifier
@@ -588,8 +604,7 @@ fun FolderScreen(
                 IconButton(
                     onClick = {
                         if (isSearching) {
-                            isSearching = false
-                            query = TextFieldValue()
+                            onExitSearch()
                         } else {
                             navController.navigateUp()
                         }
@@ -609,26 +624,23 @@ fun FolderScreen(
         }
 
         FloatingFooter(inSelectMode) {
+            val selectedKeys = selection.toList()
+            val selected = remember(visibleSelection, selectedKeys) {
+                visibleSelection.selectedRows(selectedKeys)
+            }
             SelectHeader(
                 navController = navController,
-                selectedItems = selection.mapNotNull { songId ->
-                    mutableSongs.find { it.id == songId }
-                }.map { it.toMediaMetadata() },
-                totalItemCount = mutableSongs.size,
+                selectedItems = selected.map { it.toMediaMetadata() },
+                totalItemCount = visibleSelection.size,
                 onSelectAll = {
                     selection.clear()
-                    selection.addAll(mutableSongs.map { it.id }.distinctBy { it })
+                    selection.addAll(visibleSelection.allKeys())
                 },
                 onDeselectAll = { selection.clear() },
                 menuState = menuState,
-                onDismiss = onExitSelectionMode
+                onDismiss = onExitSelectionMode,
+                exactSelectionKey = selectionScope to selected.map { it.id },
             )
         }
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
-                .align(Alignment.BottomCenter)
-        )
     }
 }

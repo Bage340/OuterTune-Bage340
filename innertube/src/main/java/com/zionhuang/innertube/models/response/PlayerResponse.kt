@@ -57,7 +57,7 @@ data class PlayerResponse(
     data class StreamingData(
         val formats: List<Format>?,
         val adaptiveFormats: List<Format>,
-        val expiresInSeconds: Int,
+        val expiresInSeconds: Int? = null,
     ) {
         @Serializable
         data class Format(
@@ -90,8 +90,7 @@ data class PlayerResponse(
         val videoId: String,
         // Everything past videoId is optional: the tv/embedded clients answer with a trimmed
         // videoDetails, and requiring these fields made the whole response fail to parse, which
-        // silently dropped those clients from the stream fallback chain. Metadata is taken from
-        // MAIN_CLIENT anyway, so a sparse videoDetails from a fallback client costs nothing.
+        // silently dropped those clients from the stream fallback chain.
         val title: String? = null,
         val author: String? = null,
         val channelId: String? = null,

@@ -283,6 +283,12 @@
     <string name="playlist_library_empty">Tidak ada lagu dalam daftar putar ini untuk ditambahkan.</string>
     <string name="playlist_library_failed">Lagu dari daftar putar tidak dapat ditambahkan ke pustaka.</string>
     <string name="playlist_library_in_progress">Menambahkan lagu dari daftar putar ke pustaka…</string>
+    <string name="playlist_add_progress">%1$d dari %2$d lagu ditambahkan</string>
+    <string name="playlist_add_preparing">Menyiapkan lagu…</string>
+    <string name="playlist_add_reconciling">Memeriksa perubahan playlist…</string>
+    <string name="playlist_add_failed">Penambahan dihentikan. Lagu yang terkonfirmasi tetap disimpan; periksa playlist sebelum mencoba lagi.</string>
+    <string name="playlist_add_reconciliation_failed">Tidak dapat memeriksa playlist. Sinkronkan sebelum menambahkan lagi.</string>
+    <string name="playlist_add_busy">Playlist ini sedang diperbarui.</string>
     <string name="download_parallelism_title">Unduhan paralel</string>
     <string name="download_parallelism_description">Unduh hingga 3 lagu sekaligus. Mengunduh lebih banyak dapat meningkatkan kesalahan jaringan.</string>
     <string name="download_shared_directory_warning">Gunakan folder unduhan yang berbeda untuk Stable dan Preview agar kedua aplikasi tidak menulis ke file yang sama.</string>
@@ -297,4 +303,18 @@
     <string name="transfer_exported">Ekspor selesai</string>
     <string name="transfer_imported">%1$d track baru dan %2$d entri playlist diimpor</string>
     <string name="transfer_failed">Transfer gagal</string>
+    <string name="playback_witness_title">Pemeriksaan aliran audio</string>
+    <string name="playback_witness_start">Mulai pemeriksaan</string>
+    <string name="playback_witness_stop">Hentikan pemeriksaan</string>
+    <string name="playback_witness_waiting">Menunggu data audio baru…</string>
+    <string name="playback_witness_no_proof">Tidak ada bita audio dari jaringan yang terkonfirmasi</string>
+    <string name="playback_witness_bytes">Audio jaringan terkonfirmasi: %1$d bita</string>
+    <string name="download_cache_check">Periksa cache unduhan</string>
+    <string name="download_cache_checking">Membaca cache lokal…</string>
+    <string name="download_cache_complete">Cakupan cache lengkap</string>
+    <string name="download_cache_partial">Cakupan cache sebagian</string>
+    <string name="download_cache_unstable">Cache unduhan berubah selama pemeriksaan</string>
+    <string name="download_cache_unknown">Cache unduhan tidak dapat diverifikasi</string>
+    <string name="download_cache_limit">Cache unduhan melebihi batas pemeriksaan</string>
+    <string name="download_cache_witness">%1$d dari %2$d bita dalam %3$d rentang\nSHA-256: %4$s</string>
 </resources>

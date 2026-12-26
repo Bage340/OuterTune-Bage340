@@ -1,2 +1,17 @@
 <?xml version='1.0' encoding='utf-8'?>
-<resources />
+<resources>
+    <string name="playback_witness_title">ตรวจสอบสตรีมเสียง</string>
+    <string name="playback_witness_start">เริ่มตรวจสอบ</string>
+    <string name="playback_witness_stop">หยุดตรวจสอบ</string>
+    <string name="playback_witness_waiting">กำลังรอข้อมูลเสียงใหม่…</string>
+    <string name="playback_witness_no_proof">ยังไม่ยืนยันไบต์เสียงจากเครือข่าย</string>
+    <string name="playback_witness_bytes">เสียงจากเครือข่ายที่ยืนยันแล้ว: %1$d ไบต์</string>
+    <string name="download_cache_check">ตรวจสอบแคชการดาวน์โหลด</string>
+    <string name="download_cache_checking">กำลังอ่านแคชในเครื่อง…</string>
+    <string name="download_cache_complete">ครอบคลุมครบถ้วนในแคช</string>
+    <string name="download_cache_partial">ครอบคลุมบางส่วนในแคช</string>
+    <string name="download_cache_unstable">แคชการดาวน์โหลดเปลี่ยนไประหว่างการตรวจสอบ</string>
+    <string name="download_cache_unknown">ไม่สามารถตรวจสอบแคชการดาวน์โหลดได้</string>
+    <string name="download_cache_limit">แคชการดาวน์โหลดเกินขีดจำกัดการตรวจสอบ</string>
+    <string name="download_cache_witness">%1$d จาก %2$d ไบต์ใน %3$d ช่วง\nSHA-256: %4$s</string>
+</resources>

@@ -11,6 +11,15 @@ import kotlin.math.absoluteValue
 IMPORTANT: Put any string utils that require composable in outertne/ui/utils/StringUtils.kt
  */
 
+internal fun literalLikePattern(query: String): String = buildString(query.length + 2) {
+    append('%')
+    for (character in query) {
+        if (character == '%' || character == '_' || character == '\\') append('\\')
+        append(character)
+    }
+    append('%')
+}
+
 fun makeTimeString(duration: Long?): String {
     if (duration == null || duration < 0) return ""
     var sec = duration / 1000

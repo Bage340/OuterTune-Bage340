@@ -30,7 +30,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -68,13 +67,16 @@ import com.dd3boh.outertune.ui.dialog.LibraryTransferRequest
 import com.dd3boh.outertune.ui.dialog.TextFieldDialog
 import com.dd3boh.outertune.utils.getDownloadState
 import com.dd3boh.outertune.utils.reportException
+import com.dd3boh.outertune.utils.withPlaylistLibraryReference
 import com.dd3boh.outertune.utils.syncCoroutine
 import com.zionhuang.innertube.YouTube
 import com.zionhuang.innertube.models.WatchEndpoint
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDateTime
 
 @Composable
 fun PlaylistMenu(
@@ -83,13 +85,18 @@ fun PlaylistMenu(
     coroutineScope: CoroutineScope,
     onDismiss: () -> Unit,
 ) {
-    val context = LocalContext.current
     val database = LocalDatabase.current
+    val dbPlaylist by database.playlist(playlist.id).collectAsState(initial = playlist)
+    val currentPlaylist = dbPlaylist ?: playlist
+    if (currentPlaylist.playlist.isLocalBookmark) {
+        AppPlaylistBookmarkMenu(navController, currentPlaylist, onDismiss)
+        return
+    }
+    val context = LocalContext.current
     val downloadUtil = LocalDownloadUtil.current
     val playerConnection = LocalPlayerConnection.current ?: return
     val queueBoard by playerConnection.queueBoard.collectAsState()
     val isNetworkConnected = LocalNetworkConnected.current
-    val dbPlaylist by database.playlist(playlist.id).collectAsState(initial = playlist)
     var songs by remember {
         mutableStateOf(emptyList<Song>())
     }
@@ -100,9 +107,10 @@ fun PlaylistMenu(
         }
     }
 
-    var downloadState by remember {
-        mutableIntStateOf(Download.STATE_STOPPED)
+    var downloadDates by remember {
+        mutableStateOf(emptyList<LocalDateTime?>())
     }
+    val downloadState = getDownloadState(downloadDates)
 
     val editable: Boolean = playlist.playlist.isEditable
 
@@ -132,7 +140,7 @@ fun PlaylistMenu(
         val songs = songs.filterNot { it.song.isLocal }
         if (songs.isEmpty()) return@LaunchedEffect
         downloadUtil.downloads.collect { downloads ->
-            downloadState = getDownloadState(songs.map { downloads[it.id] })
+            downloadDates = songs.map { downloads[it.id] }
         }
     }
 
@@ -144,8 +152,16 @@ fun PlaylistMenu(
             if (!playlist.playlist.isEditable) {
                 IconButton(
                     onClick = {
-                        database.query {
-                            dbPlaylist?.playlist?.toggleLike()?.let { update(it) }
+                        coroutineScope.launch {
+                            try {
+                                database.withPlaylistLibraryReference(playlistId = playlist.id) { current ->
+                                    current?.toggleLike()?.let { update(it) }
+                                }
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (failure: Exception) {
+                                reportException(failure)
+                            }
                         }
                     }
                 ) {
@@ -284,7 +300,7 @@ fun PlaylistMenu(
         if (songs.fastAny { !it.song.isLocal }) {
             val cancelDownload = downloadState == Download.STATE_QUEUED || downloadState == Download.STATE_DOWNLOADING
             DownloadGridMenu(
-                state = downloadState,
+                localDateTimes = downloadDates,
                 onDownload = {
                     val _songs = songs.filterNot { it.song.isLocal }.map { it.toMediaMetadata() }
                     downloadUtil.download(_songs)
@@ -435,13 +451,18 @@ fun PlaylistMenu(
                     onClick = {
                         showDeletePlaylistDialog = false
                         onDismiss()
-                        database.query {
-                            delete(playlist.playlist)
-                        }
-
-                        if (!playlist.playlist.isLocal) {
-                            coroutineScope.launch(syncCoroutine) {
-                                playlist.playlist.browseId?.let { YouTube.deletePlaylist(it) }
+                        coroutineScope.launch {
+                            try {
+                                val deleted = database.withPlaylistLibraryReference(playlistId = playlist.id) { current ->
+                                    current?.takeUnless { it.isLocalBookmark }?.also { delete(it) }
+                                }
+                                if (deleted != null && !deleted.isLocal && !deleted.isLocalBookmark) {
+                                    deleted.browseId?.let { YouTube.deletePlaylist(it) }
+                                }
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (failure: Exception) {
+                                reportException(failure)
                             }
                         }
                     }

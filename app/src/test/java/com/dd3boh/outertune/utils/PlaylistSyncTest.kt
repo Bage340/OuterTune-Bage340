@@ -8,6 +8,8 @@ import com.dd3boh.outertune.db.MusicDatabase
 import com.dd3boh.outertune.db.entities.PlaylistEntity
 import com.dd3boh.outertune.db.entities.PlaylistSongMap
 import com.dd3boh.outertune.db.entities.SongEntity
+import com.dd3boh.outertune.ui.dialog.addConfirmedPlaylistSongs
+import com.dd3boh.outertune.ui.dialog.PlaylistAdditionTargetBusyException
 import com.zionhuang.innertube.models.SongItem
 import com.zionhuang.innertube.models.PlaylistItem
 import com.zionhuang.innertube.pages.PlaylistPage
@@ -33,6 +35,99 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35])
 class PlaylistSyncTest {
+    @Test fun normalReplacementPreservesLocalDuplicateOccurrences() = runBlocking {
+        seedLocalOccurrences()
+        assertTrue(database.replaceSyncedPlaylist("playlist", snapshot(listOf(song("new", "new-set"), song("old", "old-set")))))
+        val rows = database.playlistSongs("playlist").first()
+        assertEquals(listOf("new", "local", "local", "old"), rows.map { it.map.songId })
+        assertEquals(listOf("new-set", null, null, "old-set"), rows.map { it.map.setVideoId })
+        assertEquals("/music/local.mp3", database.song("local").first()!!.song.localPath)
+    }
+
+    @Test fun normalReplacementRefusesRetargetedOrConvertedPlaylist() = runBlocking {
+        val before = database.playlistSongs("playlist").first()
+        assertFalse(database.replaceSyncedPlaylist("playlist", snapshot(listOf(song("new", "new-set"))).copy(
+            playlist = snapshot(emptyList()).playlist.copy(id = "PLother"),
+        )))
+        assertEquals(before, database.playlistSongs("playlist").first())
+        database.playlistDesync("playlist")
+        assertFalse(database.replaceSyncedPlaylist("playlist", snapshot(listOf(song("new", "new-set")))))
+        assertEquals(before, database.playlistSongs("playlist").first())
+    }
+
+    @Test fun pausedOldNormalFetchCannotEraseLaterAcknowledgedAddition() = runBlocking {
+        seedLocalOccurrences()
+        database.insert(SongEntity(id = "added", title = "Added", localPath = null))
+        val fetched = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val sync = async(Dispatchers.Default) {
+            database.syncPlaylistSnapshot("VLPLfixture", "playlist", fetch = {
+                fetched.complete(Unit)
+                release.await()
+                snapshot(listOf(song("old", "old-set")))
+            })
+        }
+        fetched.await()
+        suspend fun add() = addConfirmedPlaylistSongs(listOf("added"), targetKey = "remote:PLfixture",
+            remoteAdd = {}, localAdd = {
+                database.withTransferTransaction {
+                    insert(PlaylistSongMap(playlistId = "playlist", songId = "added", position = playlist("playlist").first()!!.songCount, setVideoId = "added-set"))
+                }
+            },
+        )
+        var wasBusy = false
+        try { add() } catch (_: PlaylistAdditionTargetBusyException) { wasBusy = true }
+        release.complete(Unit)
+        assertTrue(sync.await())
+        if (wasBusy) add()
+        val rows = database.playlistSongs("playlist").first()
+        assertTrue("Old fetch must own its target until apply", wasBusy)
+        assertEquals(listOf("old", "local", "local", "added"), rows.map { it.map.songId })
+        assertEquals("added-set", rows.last().map.setVideoId)
+    }
+
+    @Test fun normalFetchWaitsUntilAdditionAndReadbackReleaseTheTarget() = runBlocking {
+        val mutationStarted = CompletableDeferred<Unit>()
+        val releaseMutation = CompletableDeferred<Unit>()
+        val readbackStarted = CompletableDeferred<Unit>()
+        val releaseReadback = CompletableDeferred<Unit>()
+        val syncStarted = CompletableDeferred<Unit>()
+        val fetchStarted = CompletableDeferred<Unit>()
+        val addition = async(Dispatchers.Default) {
+            addConfirmedPlaylistSongs(listOf("added"), targetKey = "remote:PLfixture",
+                remoteAdd = { mutationStarted.complete(Unit); releaseMutation.await() },
+                localAdd = {},
+                reconcileAfterSuccess = true,
+                reconcile = { readbackStarted.complete(Unit); releaseReadback.await(); true },
+            )
+        }
+        mutationStarted.await()
+        val sync = async(Dispatchers.Default) {
+            syncStarted.complete(Unit)
+            database.syncPlaylistSnapshot("PLfixture", "playlist", fetch = {
+                fetchStarted.complete(Unit)
+                snapshot(listOf(song("added", "added-set")))
+            })
+        }
+        syncStarted.await()
+        val prematurelyFetched = withTimeoutOrNull(100) { fetchStarted.await(); true } ?: false
+        releaseMutation.complete(Unit)
+        readbackStarted.await()
+        val fetchedDuringReadback = withTimeoutOrNull(100) { fetchStarted.await(); true } ?: false
+        releaseReadback.complete(Unit)
+        addition.await()
+        assertTrue(sync.await())
+        assertFalse("Normal sync must not fetch inside an active target mutation", prematurelyFetched)
+        assertFalse("Normal sync must wait for final readback", fetchedDuringReadback)
+        assertEquals("added-set", database.playlistSongs("playlist").first().single().map.setVideoId)
+    }
+
+    private fun seedLocalOccurrences() {
+        database.insert(SongEntity(id = "local", title = "Local", isLocal = true, localPath = "/music/local.mp3"))
+        database.insert(PlaylistSongMap(playlistId = "playlist", songId = "local", position = 1))
+        database.insert(PlaylistSongMap(playlistId = "playlist", songId = "local", position = 2))
+    }
+
     private lateinit var database: MusicDatabase
     private val date = LocalDateTime.of(2025, 1, 2, 3, 4)
 

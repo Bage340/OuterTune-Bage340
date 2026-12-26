@@ -9,6 +9,8 @@ class ListQueue(
     override val startShuffled: Boolean = false,
     val startIndex: Int = 0,
     val position: Long = 0L,
+    /** A local/catalog snapshot is not permission to replace another saved queue with the same label. */
+    val protectSavedQueues: Boolean = false,
 ) : Queue {
     override val preloadItem: MediaMetadata? = null
     override suspend fun getInitialStatus() = Queue.Status(title, items, startIndex, position)

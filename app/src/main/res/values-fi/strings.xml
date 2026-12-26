@@ -284,6 +284,12 @@
     <string name="playlist_library_empty">Tässä soittolistassa ei ole lisättäviä kappaleita.</string>
     <string name="playlist_library_failed">Soittolistan kappaleita ei voitu lisätä kirjastoon.</string>
     <string name="playlist_library_in_progress">Lisätään soittolistan kappaleita kirjastoon…</string>
+    <string name="playlist_add_progress">Lisätty %1$d kappaletta %2$d kappaleesta</string>
+    <string name="playlist_add_preparing">Valmistellaan kappaleita…</string>
+    <string name="playlist_add_reconciling">Tarkistetaan soittolistan muutoksia…</string>
+    <string name="playlist_add_failed">Lisääminen keskeytettiin. Vahvistetut kappaleet säilytettiin; tarkista soittolista ennen uutta yritystä.</string>
+    <string name="playlist_add_reconciliation_failed">Soittolistaa ei voitu tarkistaa. Synkronoi se ennen kappaleiden lisäämistä uudelleen.</string>
+    <string name="playlist_add_busy">Tätä soittolistaa päivitetään jo.</string>
     <string name="download_parallelism_title">Rinnakkaiset lataukset</string>
     <string name="download_parallelism_description">Lataa enintään 3 kappaletta kerralla. Useampi kappale voi lisätä verkkovirheitä.</string>
     <string name="download_shared_directory_warning">Käytä eri latauskansioita vakaalle ja esikatseluversiolle, jotta sovellukset eivät kirjoita samoihin tiedostoihin.</string>
@@ -298,4 +304,18 @@
     <string name="transfer_exported">Vienti valmis</string>
     <string name="transfer_imported">Tuotiin %1$d uutta kappaletta ja %2$d soittolistan merkintää</string>
     <string name="transfer_failed">Siirto epäonnistui</string>
+    <string name="playback_witness_title">Äänivirran tarkistus</string>
+    <string name="playback_witness_start">Aloita tarkistus</string>
+    <string name="playback_witness_stop">Lopeta tarkistus</string>
+    <string name="playback_witness_waiting">Odotetaan uutta äänidataa…</string>
+    <string name="playback_witness_no_proof">Verkosta saatuja äänitavuja ei vahvistettu</string>
+    <string name="playback_witness_bytes">Vahvistettu äänidata verkosta: %1$d tavua</string>
+    <string name="download_cache_check">Tarkista latauksen välimuisti</string>
+    <string name="download_cache_checking">Luetaan paikallista välimuistia…</string>
+    <string name="download_cache_complete">Täysin välimuistissa</string>
+    <string name="download_cache_partial">Osittain välimuistissa</string>
+    <string name="download_cache_unstable">Latauksen välimuisti muuttui tarkistuksen aikana</string>
+    <string name="download_cache_unknown">Latauksen välimuistia ei voitu tarkistaa</string>
+    <string name="download_cache_limit">Latauksen välimuisti ylittää tarkistusrajan</string>
+    <string name="download_cache_witness">%1$d/%2$d tavua %3$d alueella\nSHA-256: %4$s</string>
 </resources>

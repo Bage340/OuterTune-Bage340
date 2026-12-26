@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 
 @HiltViewModel
@@ -27,6 +29,8 @@ class OnlinePlaylistViewModel @Inject constructor(
     val playlist = MutableStateFlow<PlaylistItem?>(null)
     val playlistSongs = MutableStateFlow<List<SongItem>>(emptyList())
     var continuation: String? = null
+    private val continuationMutex = Mutex()
+    private val consumedContinuations = mutableSetOf<String>()
     val dbPlaylist = database.playlistByBrowseId(playlistId)
         .stateIn(viewModelScope, SharingStarted.Lazily, null)
 
@@ -64,8 +68,9 @@ class OnlinePlaylistViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             isLoading.value = true
             try {
-                while (continuation != null) {
-                    if (!getContinuation(continuation!!)) break
+                while (true) {
+                    val token = continuation ?: break
+                    if (!getContinuation(token)) break
                 }
             } finally {
                 isLoading.value = false
@@ -73,14 +78,22 @@ class OnlinePlaylistViewModel @Inject constructor(
         }
     }
 
-    suspend fun getContinuation(continuation: String): Boolean {
+    suspend fun getContinuation(continuation: String): Boolean = continuationMutex.withLock {
+        if (continuation != this.continuation || continuation in consumedContinuations) return@withLock false
         val continuationPage = YouTube.playlistContinuation(continuation).getOrElse { e ->
             if (e is CancellationException) throw e
             reportException(e)
-            return false
+            return@withLock false
+        }
+        val next = continuationPage.continuation
+        if (!continuationPage.snapshotComplete || next != null &&
+            (next.isBlank() || next == continuation || next in consumedContinuations)) {
+            reportException(IllegalStateException("Incomplete or repeated playlist continuation"))
+            return@withLock false
         }
         playlistSongs.value = playlistSongs.value + continuationPage.songs
+        consumedContinuations += continuation
         this.continuation = continuationPage.continuation
-        return true
+        true
     }
 }

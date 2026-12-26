@@ -9,6 +9,7 @@ import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,6 +20,7 @@ import androidx.navigation.NavController
 import com.dd3boh.outertune.LocalPlayerConnection
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.models.MultiQueueObject
+import com.dd3boh.outertune.playback.QueueBoard
 import com.dd3boh.outertune.ui.component.items.QueueListItem
 import com.dd3boh.outertune.ui.dialog.AddToPlaylistDialog
 import com.dd3boh.outertune.ui.dialog.AddToQueueDialog
@@ -27,14 +29,16 @@ import com.dd3boh.outertune.ui.dialog.EditQueueDialog
 @Composable
 fun QueueMenu(
     navController: NavController,
-    mq: MultiQueueObject?,
+    mq: MultiQueueObject,
+    owner: QueueBoard,
+    isTargetLive: () -> Boolean,
     onDismiss: () -> Unit,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val queueBoard by playerConnection.queueBoard.collectAsState()
 
-    if (mq == null) {
-        onDismiss()
+    if (queueBoard !== owner || !isTargetLive()) {
+        LaunchedEffect(Unit) { onDismiss() }
         return
     }
     val songs = mq.getCurrentQueueShuffled()
@@ -100,15 +104,16 @@ fun QueueMenu(
 
     if (showChooseQueueDialog) {
         AddToQueueDialog(
-            onAdd = { queueName ->
-                val q = queueBoard.addQueue(
+            onAdd = add@{ queueName ->
+                if (!isTargetLive() || playerConnection.queueBoard.value !== owner) return@add
+                val q = owner.addQueue(
                     queueName,
                     songs,
                     forceInsert = true,
                     delta = false
                 )
                 q?.let {
-                    queueBoard.setCurrQueue(it)
+                    owner.setCurrQueue(it)
                 }
             },
             onDismiss = {
@@ -121,6 +126,7 @@ fun QueueMenu(
     if (showEditDialog) {
         EditQueueDialog(
             queue = mq,
+            isTargetLive = isTargetLive,
             onDismiss = {
                 showEditDialog = false
                 onDismiss()

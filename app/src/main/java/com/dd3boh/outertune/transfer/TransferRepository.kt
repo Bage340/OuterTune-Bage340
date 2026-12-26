@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import com.dd3boh.outertune.db.MusicDatabase
 import com.dd3boh.outertune.db.entities.ArtistEntity
+import com.dd3boh.outertune.db.entities.LyricsEntity
 import com.dd3boh.outertune.db.entities.PlaylistEntity
 import com.dd3boh.outertune.db.entities.PlaylistSongMap
 import com.dd3boh.outertune.db.entities.Song
@@ -56,7 +57,68 @@ class AndroidLocalReferenceAccess(context: Context) : LocalReferenceAccess {
     }
 }
 
-data class TransferImportPreview(val document: TransferDocument, val staged: StagedTransfer)
+data class ForeignHistoryRow(
+    val songId: String,
+    val wallClockMillis: Long,
+    val playTimeMs: Long,
+    val sourceKey: String,
+    // Only exports whose own player records a verified instant may supply this.
+    val endedAtEpochMs: Long? = null,
+)
+
+data class TransferImportPreview(
+    val document: TransferDocument,
+    val staged: StagedTransfer,
+    val foreignSource: String? = null,
+    private val knownTracks: Set<TrackIdentity> = emptySet(),
+    val foreignHistory: List<ForeignHistoryRow> = emptyList(),
+    private val importForeignHistory: Boolean = false,
+    val manualLyrics: List<ForeignManualLyric> = emptyList(),
+    val manualExamined: Int = 0,
+    private val knownManualTargets: Set<String> = emptySet(),
+    private val knownManualConflicts: Set<String> = emptySet(),
+    private val importForeignManual: Boolean = false,
+    private val historyAuthority: ForeignHistoryAuthority? = null,
+    private val historyLibrarySelected: Boolean = true,
+    private val historyPlaylistsSelected: Boolean = true,
+) {
+    internal fun foreignCategories(
+        library: Boolean, playlists: Boolean, history: Boolean = false, manualLyrics: Boolean = false,
+    ): TransferImportPreview {
+        if (foreignSource == null) return this
+        if (library && playlists) return copy(importForeignHistory = history, importForeignManual = manualLyrics)
+        val selected = document.copy(
+            library = if (library) document.library else emptyList(),
+            playlists = if (!playlists) emptyList() else document.playlists.map { playlist ->
+                if (library) playlist else playlist.copy(tracks = playlist.tracks.map {
+                    it.copy(inLibrary = false, liked = false)
+                })
+            },
+        )
+        return copy(document = selected, staged = TransferStaging.stage(selected, knownTracks, emptySet()),
+            importForeignHistory = history, importForeignManual = manualLyrics,
+            historyLibrarySelected = historyLibrarySelected && library,
+            historyPlaylistsSelected = historyPlaylistsSelected && playlists,
+        )
+    }
+
+    internal fun reviewHistory(): ForeignHistoryReview =
+        historyAuthority?.review(historyLibrarySelected, historyPlaylistsSelected) ?: ForeignHistoryReview.Empty
+
+    internal fun selectedHistory(): List<ForeignHistoryRow> =
+        if (importForeignHistory) historyAuthority?.selected(historyLibrarySelected, historyPlaylistsSelected).orEmpty() else emptyList()
+    internal fun selectedManualLyrics(): List<ForeignManualLyric> = if (importForeignManual) manualLyrics else emptyList()
+    internal fun manualLyricsOptIn(): Boolean = importForeignManual
+
+    internal fun manualPreviewCounts(): Pair<Int, Int> {
+        val transfers = (document.library.asSequence() + document.playlists.asSequence().flatMap { it.tracks.asSequence() })
+            .filter { it.source == TrackSource.YOUTUBE }.mapTo(HashSet()) { it.stableId }
+        val candidates = manualLyrics.count { row ->
+            (row.songId in knownManualTargets || row.songId in transfers) && row.songId !in knownManualConflicts
+        }
+        return candidates to (manualExamined - candidates).coerceAtLeast(0)
+    }
+}
 
 data class TransferImportResult(
     val createdSongs: Int,
@@ -66,6 +128,20 @@ data class TransferImportResult(
     val addedPlaylistEntries: Int,
     val skippedUnresolved: Int,
     val skippedDuplicateEntries: Int,
+    val importedListeningEvents: Int = 0,
+    val importedManualLyrics: Int = 0,
+    val skippedManualLyrics: Int = 0,
+    val skippedReviewedListeningEvents: Int = 0,
+    val unchangedReferencedPlaylists: Int = 0,
+)
+
+private data class ForeignReviewInventory(
+    val tracks: Set<TrackIdentity>,
+    val manualTargets: Set<String>,
+    val manualConflicts: Set<String>,
+    val existingHistorySongs: Set<String>,
+    val localSongCollisions: Set<String>,
+    val existingHistoryKeys: Set<String>,
 )
 
 class TransferRepository(
@@ -109,6 +185,13 @@ class TransferRepository(
         TransferCodec.encode(format, document)
     }
 
+    internal suspend fun exportFolderM3u(folderPath: String, title: String): ByteArray = withContext(Dispatchers.IO) {
+        val tracks = database.localSongsInDirDeep(folderPath).map { row ->
+            toTransferTrack(row, row.artists.map { it.name })
+        }
+        buildFolderM3u(folderPath, title, tracks)
+    }
+
     suspend fun prepareImport(format: TransferFormat, bytes: ByteArray): TransferImportPreview = withContext(Dispatchers.IO) {
         val decoded = TransferCodec.decode(format, bytes)
         val existing = database.withTransferTransaction { inventory(decoded).identities }
@@ -117,13 +200,80 @@ class TransferRepository(
         TransferImportPreview(document, TransferStaging.stage(document, existing, accessible))
     }
 
+    suspend fun prepareForeignImport(bytes: ByteArray, cache: File): TransferImportPreview = withContext(Dispatchers.IO) {
+        val foreign = ForeignLibraryImport.read(bytes, cache)
+        val manualIds = foreign.manual.rows.map { it.songId }.distinct().chunked(400)
+        val historyIds = foreign.history.map { it.songId }.distinct().chunked(400)
+        val historyKeys = foreign.history.map { it.sourceKey }.distinct().chunked(400)
+        val snapshot = database.withTransferTransaction {
+            ForeignReviewInventory(
+                tracks = inventory(foreign.document).identities,
+                manualTargets = manualIds.flatMap(::transferExistingRemoteSongIds).toSet(),
+                manualConflicts = manualIds.flatMap(::transferExistingLyricIds).toSet(),
+                existingHistorySongs = historyIds.flatMap(::transferExistingRemoteSongIds).toSet(),
+                localSongCollisions = historyIds.flatMap(::transferExistingLocalSongIds).toSet(),
+                existingHistoryKeys = historyKeys.flatMap(::transferExistingListeningSourceKeys).filterNotNull().toSet(),
+            )
+        }
+        val staged = TransferStaging.stage(foreign.document, snapshot.tracks, emptySet())
+        val historyPlan = if (foreign.history.isEmpty()) null else ForeignHistoryAuthority.capture(
+            rows = foreign.history,
+            existingTracks = snapshot.existingHistorySongs,
+            conflictingLocalIds = snapshot.localSongCollisions,
+            existingEventKeys = snapshot.existingHistoryKeys,
+            reviewed = staged,
+        )
+        TransferImportPreview(
+            foreign.document, staged, foreign.label, snapshot.tracks, foreign.history,
+            manualLyrics = foreign.manual.rows, manualExamined = foreign.manual.examined,
+            knownManualTargets = snapshot.manualTargets, knownManualConflicts = snapshot.manualConflicts,
+            historyAuthority = historyPlan,
+        )
+    }
+
     suspend fun commitImport(preview: TransferImportPreview): TransferImportResult = withContext(Dispatchers.IO) {
         TransferValidation.validate(preview.document)
-        val accessible = accessibleReferences(preview.document)
+        val accessible = reviewedAccessibleReferences(preview.staged)
         database.withTransferTransaction {
             val inventory = inventory(preview.document)
             val staged = TransferStaging.stage(preview.document, inventory.identities, accessible)
-            applyImport(staged, inventory)
+            val result = applyImport(staged, inventory)
+            val history = preview.selectedHistory()
+            val supportedSongs = history.asSequence().map { it.songId }.distinct().toList().chunked(400)
+                .flatMap(::transferExistingRemoteSongIds).toSet()
+            var imported = 0
+            for (event in history) {
+                currentCoroutineContext().ensureActive()
+                if (event.songId !in supportedSongs) continue
+                // Older OuterTune exports encoded naive wall-clock values as UTC. Do not
+                // turn those into real instants; Vi/Ri supply their measured event epoch.
+                val timestamp = event.endedAtEpochMs?.let {
+                    java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(it), java.time.ZoneId.systemDefault())
+                } ?: java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(event.wallClockMillis), java.time.ZoneOffset.UTC)
+                if (insertImportedListeningEvent(com.dd3boh.outertune.db.entities.Event(
+                        songId = event.songId, timestamp = timestamp, playTime = event.playTimeMs,
+                        endedAtEpochMs = event.endedAtEpochMs, sourceKey = event.sourceKey, isSkip = false,
+                        isDurationKnown = true, countsAsHistory = true,
+                    )) != -1L
+                ) imported++
+            }
+            val manualLyrics = preview.selectedManualLyrics()
+            val manualTargets = manualLyrics.map { it.songId }.distinct().chunked(400)
+                .flatMap(::transferExistingRemoteSongIds).toHashSet()
+            var writtenManual = 0
+            for (row in manualLyrics) {
+                currentCoroutineContext().ensureActive()
+                if (row.songId !in manualTargets) continue
+                // One transaction plus INSERT IGNORE: not even a provider cache, marker or newly
+                // written text can be replaced. Null provenance fields retain OuterTune's manual guard.
+                if (insertImportedManualLyric(LyricsEntity(id = row.songId, lyrics = row.text)) != -1L) writtenManual++
+            }
+            currentCoroutineContext().ensureActive()
+            result.copy(
+                importedListeningEvents = imported, importedManualLyrics = writtenManual,
+                skippedManualLyrics = if (preview.manualLyricsOptIn()) (preview.manualExamined - writtenManual).coerceAtLeast(0) else 0,
+                skippedReviewedListeningEvents = history.size - imported,
+            )
         }
     }
 
@@ -136,6 +286,22 @@ class TransferRepository(
             .mapNotNull { it.localUri }
             .distinct()
             .filter { localAccess.isAccessible(it) }
+            .toSet()
+
+    // A repeat check may exclude a file that disappeared; it must not admit a
+    // path the user saw as unresolved. Keep database identity reconciliation
+    // separate so newly existing songs and repeated occurrences are still reused.
+    private fun reviewedAccessibleReferences(staged: StagedTransfer): Set<String> =
+        (staged.library.asSequence() + staged.playlists.asSequence().flatMap { it.tracks.asSequence() })
+            .filter { row ->
+                row.track.source == TrackSource.LOCAL && when (row.disposition) {
+                    TransferDisposition.EXISTING, TransferDisposition.CREATE, TransferDisposition.DUPLICATE -> true
+                    TransferDisposition.UNRESOLVED -> false
+                }
+            }
+            .mapNotNull { it.track.localUri }
+            .distinct()
+            .filter(localAccess::isAccessible)
             .toSet()
 
     private suspend fun enrichBareYouTubeTracks(document: TransferDocument, existing: Set<TrackIdentity>): TransferDocument {
@@ -214,7 +380,7 @@ class TransferRepository(
         val context = currentCoroutineContext()
         val now = LocalDateTime.now()
         val resolved = HashMap<TrackIdentity, SongEntity>()
-        val artistIdsByName = HashMap<String, String>()
+        val artistIdsByName = HashMap<Pair<String, Boolean>, String>()
         val reused = HashSet<TrackIdentity>()
         var createdSongs = 0
         val all = staged.library.asSequence() + staged.playlists.asSequence().flatMap { it.tracks.asSequence() }
@@ -229,7 +395,7 @@ class TransferRepository(
                 song = insertNewSong(track, now, inventory.byId)
                 track.artists.forEachIndexed { index, name ->
                     context.ensureActive()
-                    val artistId = artistIdsByName.getOrPut(name) {
+                    val artistId = artistIdsByName.getOrPut(name to (track.source == TrackSource.LOCAL)) {
                         resolveArtistId(name, track.source == TrackSource.LOCAL)
                     }
                     insert(SongArtistMap(songId = song.id, artistId = artistId, position = index))
@@ -240,8 +406,8 @@ class TransferRepository(
             }
             val merged = song.copy(
                 liked = song.liked || track.liked,
-                likedDate = song.likedDate ?: if (track.liked) now else null,
-                inLibrary = song.inLibrary ?: if (track.inLibrary) now else null,
+                likedDate = song.likedDate ?: if (track.liked) (track.originalLikedDate ?: now) else null,
+                inLibrary = song.inLibrary ?: if (track.inLibrary) (track.originalLibraryDate ?: now) else null,
             )
             if (merged != song) update(merged)
             resolved[identity] = merged
@@ -251,6 +417,7 @@ class TransferRepository(
 
         var createdPlaylists = 0
         var reusedPlaylists = 0
+        var unchangedReferencedPlaylists = 0
         var addedEntries = 0
         var skippedDuplicateEntries = 0
         val playlistRows = playlistEntities().associateBy { it.id }
@@ -265,6 +432,7 @@ class TransferRepository(
                 // The account-linked row already existed before this untrusted import.
                 // Never change its metadata or membership based on a file.
                 reusedPlaylists++
+                unchangedReferencedPlaylists++
                 return@forEach
             }
             if (existing != null && existing.name != playlist.title)
@@ -279,13 +447,18 @@ class TransferRepository(
                 createdPlaylists++
             } else reusedPlaylists++
             val maps = songMapsToPlaylist(playlist.stableId, 0)
-            val membership = maps.mapTo(HashSet()) { it.songId }
+            // Consume existing occurrences, not distinct song IDs. An exact replay adds nothing;
+            // subsequent repeats in a new import keep their order and use the same song record.
+            val remainingOccurrences = maps.groupingBy { it.songId }.eachCount().toMutableMap()
             var nextPosition = (maps.maxOfOrNull { it.position } ?: -1).toLong() + 1
             stagedPlaylist.tracks.forEach { stagedTrack ->
                 context.ensureActive()
                 if (stagedTrack.disposition == TransferDisposition.UNRESOLVED) return@forEach
                 val song = resolved[portableIdentity(stagedTrack.track)] ?: TransferValidation.fail("Missing staged song")
-                if (!membership.add(song.id)) {
+                val remaining = remainingOccurrences[song.id] ?: 0
+                if (remaining > 0) {
+                    if (remaining == 1) remainingOccurrences.remove(song.id)
+                    else remainingOccurrences[song.id] = remaining - 1
                     skippedDuplicateEntries++
                     return@forEach
                 }
@@ -304,6 +477,7 @@ class TransferRepository(
             addedPlaylistEntries = addedEntries,
             skippedUnresolved = staged.unresolvedCount,
             skippedDuplicateEntries = skippedDuplicateEntries,
+            unchangedReferencedPlaylists = unchangedReferencedPlaylists,
         )
     }
 
@@ -325,12 +499,12 @@ class TransferRepository(
     }
 
     private fun MusicDatabase.resolveArtistId(name: String, isLocal: Boolean): String {
-        artistByName(name)?.let { return it.id }
+        artistByScopedName(name, isLocal)?.let { return it.id }
         repeat(16) {
             val id = ArtistEntity.generateArtistId()
             if (artistById(id) != null) return@repeat
             insert(ArtistEntity(id = id, name = name, isLocal = isLocal))
-            if (artistById(id)?.name == name) return id
+            if (artistById(id)?.let { it.name == name && it.isLocal == isLocal } == true) return id
         }
         TransferValidation.fail("Could not allocate artist ID")
     }
@@ -338,8 +512,8 @@ class TransferRepository(
     private fun createSong(track: TransferTrack, now: LocalDateTime, id: String): SongEntity = SongEntity(
             id = id, title = track.title, duration = track.durationSeconds ?: -1,
             localPath = track.localUri, isLocal = track.source == TrackSource.LOCAL,
-            liked = track.liked, likedDate = if (track.liked) now else null,
-            inLibrary = if (track.inLibrary) now else null,
+            liked = track.liked, likedDate = if (track.liked) (track.originalLikedDate ?: now) else null,
+            inLibrary = if (track.inLibrary) (track.originalLibraryDate ?: now) else null,
             albumName = track.album,
         )
 

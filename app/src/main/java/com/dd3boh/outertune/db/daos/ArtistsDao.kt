@@ -18,6 +18,7 @@ import com.dd3boh.outertune.db.entities.ArtistEntity
 import com.dd3boh.outertune.db.entities.LocalArtistThumbnail
 import com.dd3boh.outertune.db.entities.Song
 import com.dd3boh.outertune.db.entities.SongArtistMap
+import com.dd3boh.outertune.db.entities.SongEntity
 import com.dd3boh.outertune.extensions.reversed
 import com.dd3boh.outertune.ui.utils.resize
 import com.zionhuang.innertube.pages.ArtistPage
@@ -33,11 +34,12 @@ import java.time.LocalDateTime
 interface ArtistsDao {
 
     // region Gets
+    // Persisted download timestamps 0 and 1 mean invalid and in-progress, not completed.
     @Query("""
         SELECT 
             artist.*,
             COUNT(song.id) AS songCount,
-            SUM(CASE WHEN song.dateDownload IS NOT NULL THEN 1 ELSE 0 END) AS downloadCount
+            SUM(CASE WHEN song.dateDownload > 1 THEN 1 ELSE 0 END) AS downloadCount
         FROM artist
             LEFT JOIN song_artist_map sam ON artist.id = sam.artistId
             LEFT JOIN song ON sam.songId = song.id AND song.inLibrary IS NOT NULL
@@ -52,6 +54,10 @@ interface ArtistsDao {
     @Query("SELECT * FROM artist WHERE name = :name")
     fun artistByName(name: String): ArtistEntity?
 
+    /** Scoped name-only fallback; never map a local file credit onto a remote artist or vice versa. */
+    @Query("SELECT * FROM artist WHERE name = :name COLLATE NOCASE AND isLocal = :isLocal ORDER BY rowid LIMIT 1")
+    fun artistByScopedName(name: String, isLocal: Boolean): ArtistEntity?
+
     @Query("SELECT * FROM artist WHERE isLocal = 1 AND name LIKE '%' || :name || '%'")
     fun localArtistsByNameFuzzy(name: String): List<ArtistEntity>
 
@@ -59,7 +65,7 @@ interface ArtistsDao {
         SELECT 
             artist.*,
             COUNT(song.id) AS songCount,
-            SUM(CASE WHEN song.dateDownload IS NOT NULL THEN 1 ELSE 0 END) AS downloadCount
+            SUM(CASE WHEN song.dateDownload > 1 THEN 1 ELSE 0 END) AS downloadCount
         FROM artist
             LEFT JOIN song_artist_map sam ON artist.id = sam.artistId
             LEFT JOIN song ON sam.songId = song.id
@@ -72,10 +78,26 @@ interface ArtistsDao {
     fun searchArtists(query: String, previewSize: Int = Int.MAX_VALUE): Flow<List<Artist>>
 
     @Query("""
+        SELECT
+            artist.*,
+            COUNT(song.id) AS songCount,
+            SUM(CASE WHEN song.dateDownload > 1 THEN 1 ELSE 0 END) AS downloadCount
+        FROM artist
+            LEFT JOIN song_artist_map sam ON artist.id = sam.artistId
+            LEFT JOIN song ON sam.songId = song.id
+        WHERE artist.name LIKE :literalPattern ESCAPE '\' AND (song.inLibrary IS NOT NULL OR song.dateDownload IS NOT NULL)
+        GROUP BY artist.id
+        HAVING songCount > 0
+        ORDER BY artist.bookmarkedAt ASC
+        LIMIT :previewSize
+    """)
+    fun searchLibraryArtists(literalPattern: String, previewSize: Int = Int.MAX_VALUE): Flow<List<Artist>>
+
+    @Query("""
         SELECT 
             artist.*,
             COUNT(song.id) AS songCount,
-            SUM(CASE WHEN song.dateDownload IS NOT NULL THEN 1 ELSE 0 END) AS downloadCount
+            SUM(CASE WHEN song.dateDownload > 1 THEN 1 ELSE 0 END) AS downloadCount
         FROM artist
             LEFT JOIN song_artist_map sam ON artist.id = sam.artistId
             LEFT JOIN song ON sam.songId = song.id
@@ -96,6 +118,15 @@ interface ArtistsDao {
     """)
     fun searchArtistSongs(query: String, previewSize: Int = Int.MAX_VALUE): Flow<List<Song>>
 
+    @Transaction
+    @Query("""
+        SELECT song.*
+        FROM song_artist_map JOIN song ON song_artist_map.songId = song.id
+        WHERE song_artist_map.artistId IN (SELECT id FROM artist WHERE name LIKE :literalPattern ESCAPE '\') AND song.inLibrary IS NOT NULL
+        LIMIT :previewSize
+    """)
+    fun searchLibraryArtistSongs(literalPattern: String, previewSize: Int = Int.MAX_VALUE): Flow<List<Song>>
+
     @Query("SELECT * FROM artist WHERE name LIKE '%' || :query || '%' LIMIT :previewSize")
     fun artistsByNameFuzzy(query: String, previewSize: Int = Int.MAX_VALUE): Flow<List<ArtistEntity>>
 
@@ -109,7 +140,7 @@ interface ArtistsDao {
         SELECT 
             artist.*,
             COUNT(song.id) AS songCount,
-            SUM(CASE WHEN song.dateDownload IS NOT NULL THEN 1 ELSE 0 END) AS downloadCount
+            SUM(CASE WHEN song.dateDownload > 1 THEN 1 ELSE 0 END) AS downloadCount
         FROM artist
             LEFT JOIN song_artist_map sam ON artist.id = sam.artistId
             LEFT JOIN song ON sam.songId = song.id
@@ -128,7 +159,7 @@ interface ArtistsDao {
     """)
     fun mostPlayedArtists(fromYear: Int, fromMonth: Int, limit: Int = 6): Flow<List<Artist>>
 
-    @RawQuery(observedEntities = [ArtistEntity::class])
+    @RawQuery(observedEntities = [ArtistEntity::class, SongEntity::class, SongArtistMap::class])
     fun _getArtists(query: SupportSQLiteQuery): Flow<List<Artist>>
 
     fun artists(filter: ArtistFilter, sortType: ArtistSortType, descending: Boolean, localOnly: Boolean? = null): Flow<List<Artist>> {
@@ -151,7 +182,7 @@ interface ArtistsDao {
         }
 
         val having = when (filter) {
-            ArtistFilter.DOWNLOADED -> "AND downloadCount > 0"
+            ArtistFilter.DOWNLOADED -> "AND COUNT(song.dateDownload) > 0"
             else -> ""
         }
 
@@ -159,7 +190,7 @@ interface ArtistsDao {
             SELECT 
                 artist.*,
                 COUNT(song.id) AS songCount,
-                SUM(CASE WHEN song.dateDownload IS NOT NULL THEN 1 ELSE 0 END) AS downloadCount
+                SUM(CASE WHEN song.dateDownload > 1 THEN 1 ELSE 0 END) AS downloadCount
             FROM artist
                 LEFT JOIN song_artist_map sam ON artist.id = sam.artistId
                 LEFT JOIN song ON sam.songId = song.id
@@ -185,7 +216,7 @@ interface ArtistsDao {
         SELECT 
             artist.*,
             COUNT(song.id) AS songCount,
-            SUM(CASE WHEN song.dateDownload IS NOT NULL THEN 1 ELSE 0 END) AS downloadCount
+            SUM(CASE WHEN song.dateDownload > 1 THEN 1 ELSE 0 END) AS downloadCount
         FROM artist
             LEFT JOIN song_artist_map sam ON artist.id = sam.artistId
             LEFT JOIN song ON sam.songId = song.id

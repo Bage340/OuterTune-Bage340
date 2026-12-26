@@ -300,6 +300,12 @@
     <string name="playlist_library_empty">Cette playlist ne contient aucun titre à ajouter.</string>
     <string name="playlist_library_failed">Impossible d\'ajouter les titres de la playlist à la bibliothèque.</string>
     <string name="playlist_library_in_progress">Ajout des titres de la playlist à la bibliothèque…</string>
+    <string name="playlist_add_progress">%1$d titres ajoutés sur %2$d</string>
+    <string name="playlist_add_preparing">Préparation des titres…</string>
+    <string name="playlist_add_reconciling">Vérification des modifications de la playlist…</string>
+    <string name="playlist_add_failed">L’ajout a été arrêté. Les titres confirmés ont été conservés ; vérifiez la playlist avant de réessayer.</string>
+    <string name="playlist_add_reconciliation_failed">Impossible de vérifier la playlist. Synchronisez-la avant d’ajouter à nouveau des titres.</string>
+    <string name="playlist_add_busy">Cette playlist est déjà en cours de mise à jour.</string>
     <string name="download_parallelism_title">Téléchargements parallèles</string>
     <string name="download_parallelism_description">Téléchargez jusqu\'à 3 titres à la fois. Au-delà, les erreurs réseau peuvent augmenter.</string>
     <string name="download_shared_directory_warning">Utilisez un dossier de téléchargement différent pour Stable et Preview afin d\'éviter que les deux applications écrivent dans les mêmes fichiers.</string>
@@ -314,4 +320,18 @@
     <string name="transfer_exported">Exportation terminée</string>
     <string name="transfer_imported">%1$d nouveaux titres et %2$d entrées de playlist importés</string>
     <string name="transfer_failed">Échec du transfert</string>
+    <string name="playback_witness_title">Vérification du flux audio</string>
+    <string name="playback_witness_start">Démarrer la vérification</string>
+    <string name="playback_witness_stop">Arrêter la vérification</string>
+    <string name="playback_witness_waiting">En attente de nouvelles données audio…</string>
+    <string name="playback_witness_no_proof">Aucun octet audio provenant du réseau confirmé</string>
+    <string name="playback_witness_bytes">Audio confirmé depuis le réseau : %1$d octets</string>
+    <string name="download_cache_check">Vérifier le cache du téléchargement</string>
+    <string name="download_cache_checking">Lecture du cache local…</string>
+    <string name="download_cache_complete">Couverture complète du cache</string>
+    <string name="download_cache_partial">Couverture partielle du cache</string>
+    <string name="download_cache_unstable">Le cache du téléchargement a changé pendant la vérification</string>
+    <string name="download_cache_unknown">Impossible de vérifier le cache du téléchargement</string>
+    <string name="download_cache_limit">Le cache du téléchargement dépasse la limite de vérification</string>
+    <string name="download_cache_witness">%1$d octets sur %2$d dans %3$d plages\nSHA-256 : %4$s</string>
 </resources>

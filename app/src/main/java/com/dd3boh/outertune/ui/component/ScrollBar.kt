@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import com.dd3boh.outertune.LocalPlayerAwareWindowInsets
 import my.nanihadesuka.compose.InternalLazyColumnScrollbar
 import my.nanihadesuka.compose.InternalLazyVerticalGridScrollbar
+import my.nanihadesuka.compose.ScrollbarSelectionActionable
 import my.nanihadesuka.compose.ScrollbarSettings
 
 // Thumb doesn't reach bottom / thumb size randomly changes
@@ -34,11 +35,16 @@ fun LazyColumnScrollbar(
         LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top + WindowInsetsSides.Bottom)
     ),
     settings: ScrollbarSettings = DefaultScrollbar,
-) = InternalLazyColumnScrollbar(
-    state = state,
-    settings = settings,
-    modifier = modifier
-)
+) {
+    val effectiveSettings = scrollbarSettingsForContent(settings, state.canScrollBackward, state.canScrollForward)
+    if (effectiveSettings.enabled) {
+        InternalLazyColumnScrollbar(
+            state = state,
+            settings = effectiveSettings,
+            modifier = modifier
+        )
+    }
+}
 
 @Composable
 fun LazyVerticalGridScrollbar(
@@ -47,8 +53,23 @@ fun LazyVerticalGridScrollbar(
         LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top + WindowInsetsSides.Bottom)
     ),
     settings: ScrollbarSettings = DefaultScrollbar,
-) = InternalLazyVerticalGridScrollbar(
-    state = state,
-    settings = settings,
-    modifier = modifier
-)
+) {
+    val effectiveSettings = scrollbarSettingsForContent(settings, state.canScrollBackward, state.canScrollForward)
+    if (effectiveSettings.enabled) {
+        InternalLazyVerticalGridScrollbar(
+            state = state,
+            settings = effectiveSettings,
+            modifier = modifier
+        )
+    }
+}
+
+internal fun scrollbarSettingsForContent(
+    settings: ScrollbarSettings,
+    canScrollBackward: Boolean,
+    canScrollForward: Boolean,
+): ScrollbarSettings {
+    val enabled = settings.enabled && (canScrollBackward || canScrollForward)
+    return settings.copy(enabled = enabled,
+        selectionActionable = if (enabled) ScrollbarSelectionActionable.WhenVisible else settings.selectionActionable)
+}

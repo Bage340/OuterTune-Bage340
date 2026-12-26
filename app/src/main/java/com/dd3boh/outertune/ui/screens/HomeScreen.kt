@@ -33,6 +33,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -396,6 +398,12 @@ fun HomeScreen(
                         viewModel.toggleChip(it)
                     }
                 )
+            }
+
+            item(key = "local-listening-stats") {
+                TextButton(onClick = { navController.navigate("stats") }) {
+                    Text(stringResource(R.string.stats))
+                }
             }
 
             if (isLoggedIn && !recentActivity.isNullOrEmpty()) {

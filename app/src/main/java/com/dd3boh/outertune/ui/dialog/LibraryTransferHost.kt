@@ -1,44 +1,45 @@
 package com.dd3boh.outertune.ui.dialog
 
-import android.net.Uri
-import android.provider.OpenableColumns
-import android.widget.Toast
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import com.dd3boh.outertune.LocalDatabase
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dd3boh.outertune.R
-import com.dd3boh.outertune.transfer.AndroidLocalReferenceAccess
-import com.dd3boh.outertune.transfer.TransferCodec
+import com.dd3boh.outertune.transfer.LibraryExportTarget
+import com.dd3boh.outertune.transfer.LibraryImportState
+import com.dd3boh.outertune.transfer.StagedTransfer
 import com.dd3boh.outertune.transfer.TransferDisposition
 import com.dd3boh.outertune.transfer.TransferDocument
-import com.dd3boh.outertune.transfer.TransferException
-import com.dd3boh.outertune.transfer.TransferFormat
-import com.dd3boh.outertune.transfer.TransferImportPreview
-import com.dd3boh.outertune.transfer.TransferLimits
-import com.dd3boh.outertune.transfer.TransferRepository
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
-import java.io.IOException
+import com.dd3boh.outertune.transfer.safeTransferFileName
+import com.dd3boh.outertune.viewmodels.LibraryImportViewModel
 
 sealed interface LibraryTransferRequest {
     data class ExportPlaylist(val id: String, val name: String) : LibraryTransferRequest
@@ -47,229 +48,219 @@ sealed interface LibraryTransferRequest {
     data object Import : LibraryTransferRequest
 }
 
-private data class ExportTarget(
-    val playlistIds: List<String>?,
-    val includeLibrary: Boolean,
-    val fileName: String,
-    val document: TransferDocument? = null,
-)
-
-/** The host stays in composition while the system document picker is open. */
+/** Export keeps its existing activity owner. Only real import surfaces request a scoped owner. */
 @Composable
-fun LibraryTransferHost(request: LibraryTransferRequest?, onRequestConsumed: () -> Unit) {
-    val context = LocalContext.current
-    val resources = LocalResources.current
-    val database = LocalDatabase.current
-    val repository = remember(database, context) {
-        TransferRepository(database, AndroidLocalReferenceAccess(context))
-    }
-    val scope = rememberCoroutineScope()
-    var exportTarget by remember { mutableStateOf<ExportTarget?>(null) }
-    var preview by remember { mutableStateOf<TransferImportPreview?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-
-    fun report(errorValue: Throwable) {
-        error = when (errorValue) {
-            is TransferException, is IOException -> errorValue.message
-            else -> null
-        } ?: resources.getString(R.string.transfer_failed)
-    }
-
-    fun writeExport(uri: Uri?, format: TransferFormat) {
-        if (uri == null) return
-        val target = exportTarget ?: return
-        busy = true
-        scope.launch {
-            try {
-                val bytes = target.document?.let { document ->
-                    withContext(Dispatchers.IO) { TransferCodec.encode(format, document) }
-                } ?: repository.export(format, target.playlistIds, target.includeLibrary)
-                withContext(Dispatchers.IO) {
-                    val output = context.contentResolver.openOutputStream(uri, "w")
-                        ?: throw IOException("Unable to open the selected document")
-                    output.use { it.write(bytes) }
-                }
-                exportTarget = null
-                Toast.makeText(context, R.string.transfer_exported, Toast.LENGTH_LONG).show()
-            } catch (failure: Exception) {
-                report(failure)
-            } finally {
-                busy = false
-            }
-        }
-    }
-
-    val jsonSave = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {
-        writeExport(it, TransferFormat.JSON)
-    }
-    val csvSave = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) {
-        writeExport(it, TransferFormat.CSV)
-    }
-    val m3uSave = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/x-mpegurl")) {
-        writeExport(it, TransferFormat.M3U8)
-    }
-    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        busy = true
-        scope.launch {
-            try {
-                val (bytes, name, mime) = withContext(Dispatchers.IO) {
-                    val resolver = context.contentResolver
-                    val displayName = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                        if (cursor.moveToFirst()) cursor.getString(0) else null
-                    }
-                    Triple(readBoundedDocument(resolver.openInputStream(uri)), displayName, resolver.getType(uri))
-                }
-                val format = detectTransferFormat(name, mime, bytes)
-                preview = repository.prepareImport(format, bytes)
-            } catch (failure: Exception) {
-                report(failure)
-            } finally {
-                busy = false
-            }
-        }
-    }
-
-    LaunchedEffect(request) {
+fun LibraryTransferHost(
+    request: LibraryTransferRequest?,
+    importScope: String? = null,
+    onRequestConsumed: () -> Unit,
+) {
+    val export = LocalLibraryExport.current
+    val importer = if (importScope != null) hiltViewModel<LibraryImportViewModel>(key = importScope) else null
+    LaunchedEffect(request, importer) {
         when (request) {
             is LibraryTransferRequest.ExportPlaylist -> {
-                exportTarget = ExportTarget(listOf(request.id), false, request.name.safeTransferFileName())
+                export.offer(LibraryExportTarget.Playlist(request.id, request.name.safeTransferFileName()))
                 onRequestConsumed()
             }
             is LibraryTransferRequest.ExportDocument -> {
-                exportTarget = ExportTarget(null, false, request.name.safeTransferFileName(), request.document)
+                export.offer(LibraryExportTarget.Document(request.document, request.name.safeTransferFileName()))
                 onRequestConsumed()
             }
             LibraryTransferRequest.ExportLibrary -> {
-                exportTarget = ExportTarget(null, true, "outertune-library")
+                export.offer(LibraryExportTarget.Library)
                 onRequestConsumed()
             }
             LibraryTransferRequest.Import -> {
                 onRequestConsumed()
-                open.launch(arrayOf("*/*"))
+                importer?.requestPicker()
             }
             null -> Unit
         }
     }
+    if (importer != null) ImportReviewSurface(importer)
+}
 
-    val target = exportTarget
-    if (target != null && !busy && preview == null) {
-        AlertDialog(
-            onDismissRequest = { exportTarget = null },
-            title = { Text(stringResource(R.string.transfer_choose_format)) },
-            text = {
-                Column {
-                    TextButton(onClick = { jsonSave.launch("${target.fileName}.json") }) { Text("JSON") }
-                    TextButton(onClick = { csvSave.launch("${target.fileName}.csv") }) { Text("CSV") }
-                    if (target.playlistIds?.size == 1 || target.document?.playlists?.size == 1) {
-                        TextButton(onClick = { m3uSave.launch("${target.fileName}.m3u8") }) { Text("M3U8") }
+@Composable
+private fun ImportReviewSurface(model: LibraryImportViewModel) {
+    val state by model.state.collectAsStateWithLifecycle()
+    val activity = LocalContext.current.libraryImportActivity()
+    DisposableEffect(model, activity) {
+        onDispose { model.onScreenDisposed(activity?.isChangingConfigurations == true) }
+    }
+    when (val phase = state) {
+        LibraryImportState.Idle -> Unit
+        is LibraryImportState.Pick -> key(phase.ticket) {
+            // A stable registration for this ticket survives a configuration change but can never
+            // deliver an old result to a later request. The ViewModel records the one launch.
+            val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                model.pickerResult(phase.ticket, uri)
+            }
+            LaunchedEffect(phase.ticket) {
+                if (model.markPickerLaunched(phase.ticket)) {
+                    try {
+                        picker.launch(arrayOf("*/*"))
+                    } catch (_: IllegalStateException) {
+                        model.pickerLaunchFailed(phase.ticket)
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        model.pickerLaunchFailed(phase.ticket)
                     }
                 }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { exportTarget = null }) { Text(stringResource(android.R.string.cancel)) } },
+            }
+        }
+        is LibraryImportState.Read, is LibraryImportState.Write -> {
+            val cancellable = phase is LibraryImportState.Read
+            AlertDialog(
+                onDismissRequest = { if (cancellable) model.dismiss() },
+                title = { Text(stringResource(R.string.transfer_in_progress)) },
+                text = { CircularProgressIndicator() },
+                confirmButton = {},
+                dismissButton = {
+                    if (cancellable) TextButton(onClick = model::dismiss) { Text(stringResource(android.R.string.cancel)) }
+                },
+            )
+        }
+        is LibraryImportState.Review -> ImportDocumentReview(phase, model)
+        is LibraryImportState.Result -> ImportDocumentResult(phase, onDismiss = model::dismiss)
+        is LibraryImportState.Failed -> AlertDialog(
+            onDismissRequest = model::dismiss,
+            title = { Text(stringResource(R.string.transfer_failed)) },
+            text = { Text(phase.detail ?: stringResource(R.string.transfer_failed)) },
+            confirmButton = { TextButton(onClick = model::dismiss) { Text(stringResource(android.R.string.ok)) } },
         )
     }
-    if (busy) {
-        AlertDialog(
-            onDismissRequest = {},
-            title = { Text(stringResource(R.string.transfer_in_progress)) },
-            text = { CircularProgressIndicator() },
-            confirmButton = {},
-        )
-    }
-    preview?.let { stagedPreview ->
-        val tracks = stagedPreview.staged.library + stagedPreview.staged.playlists.flatMap { it.tracks }
-        AlertDialog(
-            onDismissRequest = { preview = null },
-            title = { Text(stringResource(R.string.transfer_import_preview_title)) },
-            text = {
-                Text(
-                    stringResource(
-                        R.string.transfer_import_preview_counts,
-                        stagedPreview.document.playlists.size,
-                        tracks.size,
-                        tracks.count { it.disposition == TransferDisposition.CREATE },
-                        tracks.count { it.disposition == TransferDisposition.EXISTING },
-                        stagedPreview.staged.unresolvedCount,
-                        stagedPreview.staged.duplicateCount,
-                        0,
-                    ),
-                    modifier = Modifier.padding(vertical = 8.dp),
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    preview = null
-                    busy = true
-                    scope.launch {
-                        try {
-                            val result = repository.commitImport(stagedPreview)
-                            Toast.makeText(
-                                context,
-                                resources.getString(R.string.transfer_imported, result.createdSongs, result.addedPlaylistEntries),
-                                Toast.LENGTH_LONG,
-                            ).show()
-                        } catch (failure: Exception) {
-                            report(failure)
-                        } finally {
-                            busy = false
+}
+
+@Composable
+private fun ImportDocumentReview(phase: LibraryImportState.Review, model: LibraryImportViewModel) {
+    val original = phase.original
+    val choice = phase.choices
+    val preview = remember(original, choice) { choice.select(original) }
+    val counts = remember(preview.staged) { preview.staged.reviewCounts() }
+    AlertDialog(
+        onDismissRequest = model::dismiss,
+        title = { Text(stringResource(R.string.transfer_import_preview_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                original.foreignSource?.let { label ->
+                    val scopeRes = if (original.manualExamined > 0) R.string.transfer_foreign_scope_manual
+                        else R.string.transfer_foreign_scope
+                    Text(stringResource(scopeRes, label))
+                    ForeignImportOption(stringResource(R.string.transfer_foreign_tracks), choice.tracks) {
+                        model.change(phase.consent, choice.copy(tracks = it))
+                    }
+                    ForeignImportOption(stringResource(R.string.transfer_foreign_playlists), choice.playlists) {
+                        model.change(phase.consent, choice.copy(playlists = it))
+                    }
+                    if (original.foreignHistory.isNotEmpty()) {
+                        ForeignImportOption(stringResource(R.string.transfer_foreign_history), choice.history) {
+                            model.change(phase.consent, choice.copy(history = it))
+                        }
+                        val history = preview.reviewHistory()
+                        Text(stringResource(
+                            R.string.transfer_foreign_history_review, history.found, history.available,
+                            history.alreadyImported, history.missingTrack, history.repeated,
+                        ))
+                    }
+                    if (original.manualExamined > 0) {
+                        val (eligible, skipped) = preview.manualPreviewCounts()
+                        ForeignImportOption(stringResource(R.string.transfer_foreign_manual, eligible, skipped), choice.manualLyrics) {
+                            model.change(phase.consent, choice.copy(manualLyrics = it))
                         }
                     }
-                }) { Text(stringResource(R.string.transfer_import_confirm)) }
-            },
-            dismissButton = { TextButton(onClick = { preview = null }) { Text(stringResource(android.R.string.cancel)) } },
-        )
-    }
-    error?.let { message ->
-        AlertDialog(
-            onDismissRequest = { error = null },
-            title = { Text(stringResource(R.string.transfer_failed)) },
-            text = { Text(message) },
-            confirmButton = { TextButton(onClick = { error = null }) { Text(stringResource(android.R.string.ok)) } },
-        )
-    }
-}
-
-private fun String.safeTransferFileName(): String =
-    replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").take(80).ifBlank { "playlist" }
-
-internal fun readBoundedDocument(input: java.io.InputStream?): ByteArray {
-    if (input == null) throw IOException("Unable to open the selected document")
-    input.use { stream ->
-        val output = ByteArrayOutputStream()
-        val buffer = ByteArray(8192)
-        var zeroReads = 0
-        while (true) {
-            val count = stream.read(buffer, 0, minOf(buffer.size, TransferLimits.MAX_BYTES + 1 - output.size()))
-            if (count < 0) break
-            if (count == 0) {
-                if (++zeroReads >= 3) throw IOException("Selected document did not provide data")
-                continue
+                }
+                Text(
+                    stringResource(R.string.transfer_import_preview_counts, preview.document.playlists.size,
+                        counts.total, counts.new, counts.existing, counts.unresolved, counts.duplicate, 0),
+                    modifier = Modifier.padding(vertical = 8.dp),
+                )
+                if (preview.document.playlists.any { !it.isLocal }) {
+                    Text(stringResource(R.string.transfer_import_link_scope))
+                }
             }
-            zeroReads = 0
-            output.write(buffer, 0, count)
-            if (output.size() > TransferLimits.MAX_BYTES) throw TransferException("Import exceeds size limit")
+        },
+        confirmButton = {
+            TextButton(enabled = choice.hasScope, onClick = { model.confirm(phase.consent) }) {
+                Text(stringResource(R.string.transfer_import_confirm))
+            }
+        },
+        dismissButton = { TextButton(onClick = model::dismiss) { Text(stringResource(android.R.string.cancel)) } },
+    )
+}
+
+@Composable
+private fun ImportDocumentResult(phase: LibraryImportState.Result, onDismiss: () -> Unit) {
+    val result = phase.result
+    val resources = LocalResources.current
+    val message = buildString {
+        append(resources.getString(R.string.transfer_imported, result.createdSongs, result.addedPlaylistEntries))
+        if (result.createdPlaylists > 0 || result.reusedPlaylists > 0) {
+            append('\n')
+            append(resources.getString(R.string.transfer_import_playlist_result,
+                result.createdPlaylists, result.reusedPlaylists - result.unchangedReferencedPlaylists,
+                result.unchangedReferencedPlaylists))
         }
-        return output.toByteArray()
+        if (phase.choices.history) {
+            append('\n')
+            append(resources.getString(R.string.listen_history))
+            append(": ")
+            append(result.importedListeningEvents)
+            if (result.skippedReviewedListeningEvents > 0) {
+                append('\n')
+                append(resources.getString(R.string.transfer_foreign_history_changed, result.skippedReviewedListeningEvents))
+            }
+        }
+        if (phase.choices.manualLyrics) {
+            append('\n')
+            append(resources.getString(R.string.transfer_foreign_manual_result, result.importedManualLyrics, result.skippedManualLyrics))
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.transfer_foreign_result_title)) },
+        text = { Text(message, modifier = Modifier.verticalScroll(rememberScrollState())) },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.ok)) } },
+    )
+}
+
+private data class ReviewCounts(val total: Int, val new: Int, val existing: Int, val unresolved: Int, val duplicate: Int)
+
+private fun StagedTransfer.reviewCounts(): ReviewCounts {
+    var created = 0
+    var existing = 0
+    var unresolved = 0
+    var duplicate = 0
+    fun consume(disposition: TransferDisposition) {
+        when (disposition) {
+            TransferDisposition.CREATE -> created++
+            TransferDisposition.EXISTING -> existing++
+            TransferDisposition.UNRESOLVED -> unresolved++
+            TransferDisposition.DUPLICATE -> duplicate++
+        }
+    }
+    for (track in library) consume(track.disposition)
+    for (playlist in playlists) for (track in playlist.tracks) consume(track.disposition)
+    return ReviewCounts(created + existing + unresolved + duplicate, created, existing, unresolved, duplicate)
+}
+
+@Composable
+private fun ForeignImportOption(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox, onValueChange = onCheckedChange),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = checked, onCheckedChange = null, modifier = Modifier.padding(12.dp))
+        Text(label, modifier = Modifier.padding(end = 4.dp))
     }
 }
 
-internal fun detectTransferFormat(name: String?, mime: String?, bytes: ByteArray): TransferFormat {
-    val start = bytes.take(128).toByteArray().toString(Charsets.UTF_8).removePrefix("\uFEFF").trimStart()
-    if (start.startsWith("#EXTM3U")) return TransferFormat.M3U8
-    if (start.startsWith("{")) return TransferFormat.JSON
-    if (start.startsWith("schemaVersion,kind,")) return TransferFormat.CSV
-    when (name?.substringAfterLast('.', "")?.lowercase()) {
-        "json" -> return TransferFormat.JSON
-        "csv" -> return TransferFormat.CSV
-        "m3u", "m3u8" -> return TransferFormat.M3U8
+private fun Context.libraryImportActivity(): Activity? {
+    var context = this
+    while (context is ContextWrapper) {
+        if (context is Activity) return context
+        val base = context.baseContext ?: return null
+        if (base === context) return null
+        context = base
     }
-    return when (mime?.lowercase()) {
-        "application/json", "text/json" -> TransferFormat.JSON
-        "text/csv", "application/csv" -> TransferFormat.CSV
-        "audio/x-mpegurl", "application/x-mpegurl", "audio/mpegurl", "audio/x-m3u", "application/vnd.apple.mpegurl" -> TransferFormat.M3U8
-        else -> throw TransferException("Unrecognized import format")
-    }
+    return context as? Activity
 }

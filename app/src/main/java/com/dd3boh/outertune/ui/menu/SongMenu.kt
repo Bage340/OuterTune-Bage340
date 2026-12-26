@@ -63,6 +63,8 @@ import com.dd3boh.outertune.models.toMediaMetadata
 import com.dd3boh.outertune.playback.DownloadUtil
 import com.dd3boh.outertune.playback.queues.ListQueue
 import com.dd3boh.outertune.playback.queues.YouTubeQueue
+import com.dd3boh.outertune.ui.component.OfflineQueueGate
+import com.dd3boh.outertune.ui.component.withReadyOrOriginal
 import com.dd3boh.outertune.ui.component.button.IconButton
 import com.dd3boh.outertune.ui.component.items.ListItem
 import com.dd3boh.outertune.ui.dialog.AddToPlaylistDialog
@@ -86,6 +88,7 @@ fun SongMenu(
     playlist: Playlist? = null,
     event: Event? = null,
     navController: NavController,
+    offlineQueueGate: OfflineQueueGate? = null,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -101,6 +104,7 @@ fun SongMenu(
 
     val song = originalSong
     val download by LocalDownloadUtil.current.getDownload(originalSong.id).collectAsState(initial = null)
+    val downloadAction by rememberSongDownloadAction(originalSong.id, download, originalSong.song.isLocal)
     val coroutineScope =
         CoroutineScope(syncCoroutine) // rememberCoroutineScope has exception "rememberCoroutineScope left the composition"
 
@@ -184,12 +188,11 @@ fun SongMenu(
             icon = Icons.Rounded.PlayArrow,
             title = R.string.play
         ) {
-            playerConnection.playQueue(
-                queue = ListQueue(
-                    title = song.title,
-                    items = listOf(song.toMediaMetadata())
+            offlineQueueGate.withReadyOrOriginal(listOf(song.toMediaMetadata())) { ready ->
+                playerConnection.playQueue(
+                    queue = ListQueue(title = song.title, items = ready)
                 )
-            )
+            }
             onDismiss()
         }
         GridMenuItem(
@@ -197,7 +200,10 @@ fun SongMenu(
             title = R.string.play_next
         ) {
             onDismiss()
-            playerConnection.enqueueNext(song.toMediaItem())
+            if (offlineQueueGate == null) playerConnection.enqueueNext(song.toMediaItem())
+            else offlineQueueGate.withReady(listOf(song.toMediaMetadata())) {
+                playerConnection.enqueueNext(song.toMediaItem())
+            }
         }
         GridMenuItem(
             icon = Icons.Rounded.Edit,
@@ -246,7 +252,7 @@ fun SongMenu(
 
         if (!song.song.isLocal)
             DownloadGridMenu(
-                localDateTime = download,
+                action = downloadAction,
                 onDownload = {
                     downloadUtil.download(song.toMediaMetadata())
                 },
@@ -356,12 +362,9 @@ fun SongMenu(
     if (showChooseQueueDialog) {
         AddToQueueDialog(
             onAdd = { queueName ->
-                val q = queueBoard.addQueue(
-                    queueName, listOf(song.toMediaMetadata()),
-                    forceInsert = true, delta = false
-                )
-                q?.let {
-                    queueBoard.setCurrQueue(it)
+                offlineQueueGate.withReadyOrOriginal(listOf(song.toMediaMetadata())) { ready ->
+                    val q = queueBoard.addQueue(queueName, ready, forceInsert = true, delta = false)
+                    q?.let { queueBoard.setCurrQueue(it) }
                 }
             },
             onDismiss = {
@@ -374,6 +377,7 @@ fun SongMenu(
         AddToPlaylistDialog(
             navController = navController,
             songIds = listOf(song.id),
+            allowSyncing = !song.song.isLocal,
             onPreAdd = { listOf(song.id) },
             onDismiss = { showChoosePlaylistDialog = false }
         )

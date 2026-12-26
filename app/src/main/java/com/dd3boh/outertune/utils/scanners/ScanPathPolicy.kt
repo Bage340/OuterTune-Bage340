@@ -39,6 +39,24 @@ fun mediaStoreScanSelection(scanRoots: List<String>): MediaStoreScanSelection {
 fun shouldScanLocalFiles(usesMediaStore: Boolean, configuredScanPaths: String): Boolean =
     usesMediaStore || configuredScanPaths.isNotBlank()
 
+internal const val TAGLIB_SCAN_ROOT_REQUIRED = "Select at least one folder before scanning with TagLib"
+
+internal enum class StartupLocalScanDecision { DISABLED, NO_TAGLIB_ROOTS, BUSY, NEEDS_PERMISSION, READY }
+
+internal inline fun startupLocalScanDecision(
+    localLibraryEnabled: Boolean,
+    usesMediaStore: Boolean,
+    configuredScanPaths: String,
+    scannerIdle: () -> Boolean,
+    hasMediaPermission: () -> Boolean,
+): StartupLocalScanDecision = when {
+    !localLibraryEnabled -> StartupLocalScanDecision.DISABLED
+    !shouldScanLocalFiles(usesMediaStore, configuredScanPaths) -> StartupLocalScanDecision.NO_TAGLIB_ROOTS
+    !scannerIdle() -> StartupLocalScanDecision.BUSY
+    !hasMediaPermission() -> StartupLocalScanDecision.NEEDS_PERMISSION
+    else -> StartupLocalScanDecision.READY
+}
+
 /** A provider returning null is a failure, never an empty media-library result. */
 fun <T> requireScanResult(result: T?, operation: String): T =
     result ?: throw IOException("$operation returned no result")
@@ -58,6 +76,24 @@ fun requireSafeReconciliation(
         )
     }
 }
+
+/**
+ * An empty indexed result in explicitly selected trees is a no-op only when no
+ * stored local row might belong to the scanned portion. Unrestricted selection
+ * and rows whose location is unknown still need the fail-closed reconciliation guard.
+ * Callers must also verify current tree availability before accepting the no-op.
+ */
+internal fun mayFinishEmptyMediaStoreScope(
+    resultCount: Int,
+    includedRoots: List<String>,
+    excludedRoots: List<String>,
+    storedLocalPaths: Sequence<String?>,
+): Boolean = resultCount == 0 && includedRoots.isNotEmpty() &&
+    storedLocalPaths.none { path ->
+        path.isNullOrBlank() || !path.startsWith('/') ||
+            (includedRoots.any { isWithinScanDirectory(path, it) } &&
+                excludedRoots.none { isWithinScanDirectory(path, it) })
+    }
 
 /** A result from one configured tree cannot stand in for another unavailable tree. */
 fun requireAvailableScanRoots(roots: List<DocumentFile>) {

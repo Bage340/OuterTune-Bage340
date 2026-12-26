@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EditOff
 import androidx.compose.material.icons.rounded.Error
+import androidx.compose.material.icons.rounded.LibraryAddCheck
 import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.SdCard
 import androidx.compose.material3.Icon
@@ -123,14 +124,14 @@ fun PlaylistListItem(
     trailingContent: @Composable RowScope.() -> Unit = {},
 ) = ListItem(
     title = playlist.playlist.name,
-    subtitle = subtitle ?:
-        if (playlist.songCount == 0 && playlist.playlist.remoteSongCount != null)
-            getNSongsString(playlist.playlist.remoteSongCount)
-        else
-            getNSongsString(playlist.songCount, playlist.downloadCount),
+    subtitle = subtitle ?: when {
+        playlist.playlist.isLocalBookmark -> stringResource(R.string.app_playlist_bookmark_label)
+        playlist.songCount == 0 && playlist.playlist.remoteSongCount != null -> getNSongsString(playlist.playlist.remoteSongCount)
+        else -> getNSongsString(playlist.songCount, playlist.downloadCount)
+    },
     badges = {
         PlaylistIcon(playlist.playlist) // always show
-        if (!showBadges) return@ListItem
+        if (!showBadges || playlist.playlist.isLocalBookmark) return@ListItem
         Icon(
             imageVector = if (playlist.playlist.isEditable) Icons.Rounded.Edit else Icons.Rounded.EditOff,
             contentDescription = null,
@@ -176,11 +177,11 @@ fun PlaylistGridItem(
     fillMaxWidth: Boolean = false,
 ) = GridItem(
     title = playlist.playlist.name,
-    subtitle =
-        if (playlist.songCount == 0 && playlist.playlist.remoteSongCount != null)
-            getNSongsString(playlist.playlist.remoteSongCount)
-        else
-            getNSongsString(playlist.songCount, playlist.downloadCount),
+    subtitle = when {
+        playlist.playlist.isLocalBookmark -> stringResource(R.string.app_playlist_bookmark_label)
+        playlist.songCount == 0 && playlist.playlist.remoteSongCount != null -> getNSongsString(playlist.playlist.remoteSongCount)
+        else -> getNSongsString(playlist.songCount, playlist.downloadCount)
+    },
     badges = {
         PlaylistIcon(playlist.playlist)
         if (playlist.downloadCount > 0) {
@@ -222,7 +223,7 @@ fun PlaylistThumbnail(
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp))
     ) {
-        val thumbnail = playlist.thumbnailUrl ?: thumbnails.firstOrNull()
+        val thumbnail = if (playlist.isLocalBookmark) null else playlist.thumbnailUrl ?: thumbnails.firstOrNull()
         if (thumbnail != null) {
             val density = LocalDensity.current
             val px = (size.value * density.density).roundToInt()
@@ -252,6 +253,7 @@ fun PlaylistThumbnail(
             Icon(
                 imageVector = when {
                     // TODO: Icons that actually goddamn match with each other wth is this google???
+                    playlist.isLocalBookmark -> Icons.Rounded.LibraryAddCheck
                     features >= 8 -> Icons.AutoMirrored.Rounded.QueueMusic
                     features >= 4 -> Icons.AutoMirrored.Rounded.PlaylistAdd
                     features >= 2 -> Icons.AutoMirrored.Rounded.PlaylistPlay

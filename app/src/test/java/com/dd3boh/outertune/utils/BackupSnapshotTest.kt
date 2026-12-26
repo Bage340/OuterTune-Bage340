@@ -9,6 +9,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.dd3boh.outertune.db.InternalDatabase
 import com.dd3boh.outertune.db.MusicDatabase
 import com.dd3boh.outertune.db.entities.SongEntity
+import com.dd3boh.outertune.db.entities.PlaylistEntity
+import com.dd3boh.outertune.db.entities.PlaylistSongMap
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -100,6 +102,10 @@ class BackupSnapshotTest {
         var restored: MusicDatabase? = null
         try {
             source.insert(SongEntity(id = "wal-song", title = "Committed in WAL", localPath = null, liked = true))
+            val pinned = PlaylistEntity(id = "pinned", name = "App-only", browseId = "PLpinned",
+                bookmarkedAt = java.time.LocalDateTime.of(2026, 1, 2, 3, 4), isLocalBookmark = true)
+            source.insert(pinned)
+            source.insert(PlaylistSongMap(playlistId = pinned.id, songId = "wal-song", position = 7, setVideoId = "server-set"))
             val archive = ByteArrayOutputStream()
             ZipOutputStream(archive).use { writeBackupDatabase(source, it) }
 
@@ -121,6 +127,14 @@ class BackupSnapshotTest {
             assertTrue(restored.openHelper.writableDatabase.isDatabaseIntegrityOk)
             assertEquals("wal-song", restored.song("wal-song").first()!!.id)
             assertTrue(restored.song("wal-song").first()!!.song.liked)
+            withContext(Dispatchers.IO) {
+                assertEquals(pinned, requireNotNull(restored).playlistEntities().single())
+                assertEquals(0, requireNotNull(restored).removeMissingRemotePlaylistBookmarks(emptyList()))
+                val maps = requireNotNull(restored).songMapsToPlaylist(pinned.id, 0)
+                assertEquals(1, maps.size)
+                assertEquals("server-set", maps.single().setVideoId)
+                assertEquals(7, maps.single().position)
+            }
             withContext(Dispatchers.IO) { requireNotNull(restored).checkpoint() }
         } finally {
             restored?.close()

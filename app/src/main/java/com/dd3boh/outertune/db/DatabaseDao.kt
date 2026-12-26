@@ -59,13 +59,14 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao 
         WHERE songId IN (SELECT songId
                          FROM (SELECT songId
                                FROM event
+                               WHERE countsAsHistory = 1
                                ORDER BY ROWID DESC
                                LIMIT 5)
                          UNION
                          SELECT songId
                          FROM (SELECT songId
                                FROM event
-                               WHERE timestamp > :now - 86400000 * 7
+                               WHERE countsAsHistory = 1 AND isDurationKnown = 1 AND timestamp > :now - 86400000 * 7
                                GROUP BY songId
                                ORDER BY SUM(playTime) DESC
                                LIMIT 5)
@@ -86,7 +87,7 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao 
     fun lyrics(id: String?): Flow<LyricsEntity?>
 
     @Transaction
-    @Query("SELECT * FROM event ORDER BY rowId DESC")
+    @Query("SELECT * FROM event WHERE countsAsHistory = 1 ORDER BY rowId DESC")
     fun events(): Flow<List<EventWithSong>>
 
     @Query("DELETE FROM event")
@@ -159,7 +160,28 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao 
     fun insert(searchHistory: SearchHistory)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    fun insert(event: Event)
+    fun insert(event: Event): Long
+
+    @Query("""
+        UPDATE event SET timestamp = :timestamp, endedAtEpochMs = :epoch, playTime = :measuredMs,
+                         countsAsHistory = :countsAsHistory, isSkip = :isSkip
+        WHERE id = :id AND songId = :songId AND sourceKey IS NULL
+          AND isDurationKnown = 1 AND countsAsHistory = 0 AND isSkip = 0
+          AND playTime <= :measuredMs
+    """)
+    fun advanceOwnedListeningPrefix(
+        id: Long, songId: String, timestamp: LocalDateTime, epoch: Long, measuredMs: Long,
+        countsAsHistory: Boolean, isSkip: Boolean,
+    ): Int
+
+    @Query("""
+        DELETE FROM event WHERE id = :id AND songId = :songId AND sourceKey IS NULL
+          AND isDurationKnown = 1 AND countsAsHistory = 0 AND isSkip = 0
+    """)
+    fun deleteOwnedListeningPrefix(id: Long, songId: String): Int
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    fun insertImportedListeningEvent(event: Event): Long
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun insert(map: RelatedSongMap)
@@ -175,7 +197,7 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao 
         val song = mediaMetadata.toSongEntity().let(block)
         if (insert(if (mediaMetadata.isLocal && albumId != null) song.copy(albumId = albumId) else song) == -1L) return
         mediaMetadata.artists.forEachIndexed { index, artist ->
-            val artistId = artist.id ?: artistByName(artist.name)?.id ?: ArtistEntity.generateArtistId()
+            val artistId = artist.id ?: artistByScopedName(artist.name, artist.isLocal)?.id ?: ArtistEntity.generateArtistId()
             insert( // TODO: use upsert???
                 ArtistEntity(
                     id = artistId,
@@ -257,7 +279,7 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao 
         albumPage.album.artists
             ?.map { artist ->
                 ArtistEntity(
-                    id = artist.id ?: artistByName(artist.name)?.id ?: ArtistEntity.generateArtistId(),
+                    id = artist.id ?: artistByScopedName(artist.name, isLocal = false)?.id ?: ArtistEntity.generateArtistId(),
                     name = artist.name
                 )
             }
@@ -298,7 +320,7 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao 
         albumPage.album.artists
             ?.map { artist ->
                 ArtistEntity(
-                    id = artist.id ?: artistByName(artist.name)?.id ?: ArtistEntity.generateArtistId(),
+                    id = artist.id ?: artistByScopedName(artist.name, isLocal = false)?.id ?: ArtistEntity.generateArtistId(),
                     name = artist.name
                 )
             }
@@ -312,6 +334,21 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao 
             }
             ?.forEach(::insert)
     }
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    fun insertImportedManualLyric(lyric: LyricsEntity): Long
+
+    @Query("SELECT id FROM lyrics WHERE id IN (:ids)")
+    fun transferExistingLyricIds(ids: List<String>): List<String>
+
+    @Query("SELECT id FROM song WHERE isLocal=0 AND id IN (:ids)")
+    fun transferExistingRemoteSongIds(ids: List<String>): List<String>
+
+    @Query("SELECT id FROM song WHERE isLocal=1 AND id IN (:ids)")
+    fun transferExistingLocalSongIds(ids: List<String>): List<String>
+
+    @Query("SELECT sourceKey FROM event WHERE sourceKey IN (:keys)")
+    fun transferExistingListeningSourceKeys(keys: List<String>): List<String?>
 
     @Upsert
     fun upsert(lyrics: LyricsEntity)
@@ -349,7 +386,8 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao 
                 queuePos = mq.queuePos,
                 lastSongPos = mq.lastSongPos,
                 index = mq.index,
-                playlistId = mq.playlistId
+                playlistId = mq.playlistId,
+                isActive = mq.isActive,
             )
         )
 

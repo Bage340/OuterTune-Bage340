@@ -52,6 +52,7 @@ import com.dd3boh.outertune.utils.get
 import com.dd3boh.outertune.utils.normalizeDataSyncId
 import com.dd3boh.outertune.utils.reportException
 import com.dd3boh.outertune.utils.recoverInterruptedRestore
+import com.dd3boh.outertune.utils.removeAbandonedPreviewRestoreReviews
 import com.dd3boh.outertune.viewmodels.BackupRestoreViewModel
 import com.zionhuang.innertube.YouTube
 import com.zionhuang.innertube.models.YouTubeLocale
@@ -80,6 +81,7 @@ class App : Application(), SingletonImageLoader.Factory {
             getDatabasePath(InternalDatabase.DB_NAME),
             filesDir.resolve("datastore").resolve(BackupRestoreViewModel.SETTINGS_FILENAME),
         )
+        if (BuildConfig.FLAVOR.startsWith("preview")) removeAbandonedPreviewRestoreReviews(this)
 
         if (BuildConfig.DEBUG) {
             System.setProperty("kotlinx.coroutines.debug", "on")

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -34,6 +35,7 @@ import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -59,6 +61,7 @@ import coil3.annotation.ExperimentalCoilApi
 import coil3.imageLoader
 import com.dd3boh.outertune.LocalDownloadUtil
 import com.dd3boh.outertune.LocalPlayerConnection
+import com.dd3boh.outertune.LocalSnackbarHostState
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.DownloadExtraPathKey
 import com.dd3boh.outertune.constants.DownloadOnWifiOnlyKey
@@ -70,6 +73,7 @@ import com.dd3boh.outertune.constants.ScanPathsKey
 import com.dd3boh.outertune.constants.ThumbnailCornerRadius
 import com.dd3boh.outertune.db.MusicDatabase
 import com.dd3boh.outertune.extensions.tryOrNull
+import com.dd3boh.outertune.playback.DownloadFolderScanOutcome
 import com.dd3boh.outertune.ui.component.ListPreference
 import com.dd3boh.outertune.ui.component.PreferenceEntry
 import com.dd3boh.outertune.ui.component.SettingsClickToReveal
@@ -85,11 +89,14 @@ import com.dd3boh.outertune.utils.rememberPreference
 import com.dd3boh.outertune.utils.scanners.absoluteFilePathFromUri
 import com.dd3boh.outertune.utils.scanners.stringFromUriList
 import com.dd3boh.outertune.utils.scanners.uriListFromString
+import com.dd3boh.outertune.viewmodels.BackupExportStatus
 import com.dd3boh.outertune.viewmodels.BackupRestoreViewModel
+import com.dd3boh.outertune.viewmodels.RestoreReviewStage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.tooling.preview.Preview
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -97,6 +104,9 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun ColumnScope.BackupAndRestoreFrag(viewModel: BackupRestoreViewModel) {
     val resources = LocalResources.current
+    val backupStatus by viewModel.backupStatus.collectAsState()
+    val backupInProgress = backupStatus == BackupExportStatus.SAVING
+    val restoreReview by viewModel.restoreReview.collectAsState()
 
     val backupLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
@@ -105,9 +115,10 @@ fun ColumnScope.BackupAndRestoreFrag(viewModel: BackupRestoreViewModel) {
             }
         }
     val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            viewModel.restore(uri)
-        }
+        if (uri != null) viewModel.restore(uri)
+    }
+    restoreReview?.let { review ->
+        RestoreReviewDialog(review, viewModel::dismissRestoreReview, viewModel::confirmReviewedRestore)
     }
 
     ElevatedCard(
@@ -116,6 +127,7 @@ fun ColumnScope.BackupAndRestoreFrag(viewModel: BackupRestoreViewModel) {
         PreferenceEntry(
             title = { Text(stringResource(R.string.action_backup)) },
             icon = { Icon(Icons.Rounded.Backup, null) },
+            isEnabled = !backupInProgress && restoreReview == null,
             onClick = {
                 val formatter = DateTimeFormatter.ofPattern("yyyyMMddHHmmss")
                 backupLauncher.launch(
@@ -134,10 +146,68 @@ fun ColumnScope.BackupAndRestoreFrag(viewModel: BackupRestoreViewModel) {
         PreferenceEntry(
             title = { Text(stringResource(R.string.action_restore)) },
             icon = { Icon(Icons.Rounded.Restore, null) },
+            isEnabled = !backupInProgress && restoreReview == null,
             onClick = {
                 restoreLauncher.launch(arrayOf("application/octet-stream"))
             }
         )
+    }
+    Spacer(modifier = Modifier.height(12.dp))
+    InfoLabel(stringResource(R.string.backup_restore_contents_limits))
+    InfoLabel(stringResource(R.string.backup_completed_audio_separate))
+    backupStatus?.let { status ->
+        val message = when (status) {
+            BackupExportStatus.SAVING -> R.string.backup_save_checking
+            BackupExportStatus.VERIFIED -> R.string.backup_save_verified
+            BackupExportStatus.SAVED_UNVERIFIED -> R.string.backup_save_unverified
+            BackupExportStatus.SAVED_DIFFERENT -> R.string.backup_save_different
+            BackupExportStatus.WRITE_FAILED -> R.string.backup_create_failed
+        }
+        InfoLabel(stringResource(message))
+    }
+}
+
+@Composable
+private fun RestoreReviewDialog(
+    review: RestoreReviewStage,
+    onDismiss: (Long) -> Unit,
+    onConfirm: (Long) -> Unit,
+) {
+    DefaultDialog(
+        onDismiss = { if (review !is RestoreReviewStage.Applying) onDismiss(review.request) },
+        modifier = Modifier.widthIn(max = 440.dp),
+        title = { Text(stringResource(R.string.action_restore)) },
+        buttons = if (review is RestoreReviewStage.Applying) null else {
+            {
+                TextButton(onClick = { onDismiss(review.request) }) {
+                    Text(stringResource(if (review is RestoreReviewStage.Unavailable) R.string.backup_restore_close else android.R.string.cancel))
+                }
+                if (review is RestoreReviewStage.Ready) {
+                    TextButton(onClick = { onConfirm(review.request) }) {
+                        Text(stringResource(R.string.action_restore))
+                    }
+                }
+            }
+        },
+    ) {
+        Column(Modifier.padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            when (review) {
+                is RestoreReviewStage.Reading, is RestoreReviewStage.Applying -> {
+                    Text(stringResource(if (review is RestoreReviewStage.Reading) R.string.backup_restore_checking else R.string.backup_restore_applying))
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+                is RestoreReviewStage.Unavailable -> Text(stringResource(R.string.backup_restore_unavailable))
+                is RestoreReviewStage.Ready -> {
+                    val overview = review.archive.overview
+                    Text(stringResource(R.string.backup_restore_replace_not_merge), style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.backup_restore_overview, overview.tracks, overview.queues, overview.historyEntries))
+                    Text(stringResource(if (overview.includesSettings) R.string.backup_restore_settings_replace else R.string.backup_restore_settings_keep))
+                    Text(stringResource(R.string.backup_restore_schema, overview.schema))
+                    Text(stringResource(R.string.backup_restore_excluded))
+                    Text(stringResource(R.string.restart_to_apply_changes))
+                }
+            }
+        }
     }
 }
 
@@ -147,6 +217,8 @@ fun ColumnScope.DownloadsFrag() {
     val coroutineScope = rememberCoroutineScope()
     val downloadCache = LocalPlayerConnection.current?.service?.downloadCache ?: return
     val downloadUtil = LocalDownloadUtil.current
+    val snackbarHostState = LocalSnackbarHostState.current
+    val copyResources = LocalResources.current
 
     val (downloadPath, onDownloadPathChange) = rememberPreference(DownloadPathKey, "")
     val (scanPaths, onScanPathsChange) = rememberPreference(ScanPathsKey, defaultValue = "")
@@ -178,7 +250,7 @@ fun ColumnScope.DownloadsFrag() {
     // advanced
     val (dlPathExtra, onDlPathExtraChange) = rememberPreference(DownloadExtraPathKey, "")
     val isLoading by downloadUtil.isProcessingDownloads.collectAsState()
-    var showMigrationDialog by rememberSaveable {
+    var showVerifiedCopyDialog by rememberSaveable {
         mutableStateOf(false)
     }
     var showImportDialog by rememberSaveable {
@@ -338,8 +410,8 @@ fun ColumnScope.DownloadsFrag() {
         )
 
         PreferenceEntry(
-            title = { Text(stringResource(R.string.dl_migrate_title)) },
-            description = stringResource(R.string.dl_migrate_description),
+            title = { Text(stringResource(R.string.dl_verified_copy_title)) },
+            description = stringResource(R.string.dl_verified_copy_description),
             icon = {
                 if (isLoading) {
                     CircularProgressIndicator(
@@ -352,7 +424,7 @@ fun ColumnScope.DownloadsFrag() {
                 }
             },
             onClick = {
-                showMigrationDialog = true
+                showVerifiedCopyDialog = true
             },
             isEnabled = !isLoading && !downloadPath.isEmpty()
         )
@@ -695,7 +767,15 @@ fun ColumnScope.DownloadsFrag() {
                     onClick = {
                         showImportDialog = false
                         coroutineScope.launch(dlCoroutine) {
-                            downloadUtil.scanDownloads()
+                            val outcome = downloadUtil.scanDownloads()
+                            val message = when (outcome) {
+                                DownloadFolderScanOutcome.PARTIAL -> R.string.dl_rescan_partial
+                                DownloadFolderScanOutcome.UNAVAILABLE -> R.string.dl_rescan_unavailable
+                                else -> null
+                            }
+                            if (message != null) withContext(Dispatchers.Main) {
+                                snackbarHostState.showSnackbar(copyResources.getString(message), duration = SnackbarDuration.Short)
+                            }
                         }
                     }
                 ) {
@@ -705,13 +785,13 @@ fun ColumnScope.DownloadsFrag() {
         )
     }
 
-    if (showMigrationDialog) {
+    if (showVerifiedCopyDialog) {
         DefaultDialog(
-            onDismiss = { showMigrationDialog = false },
+            onDismiss = { showVerifiedCopyDialog = false },
             content = {
                 Text(
                     text = stringResource(
-                        R.string.dl_migrate_confirm,
+                        R.string.dl_verified_copy_confirm,
                         absoluteFilePathFromUri(context, downloadPath.toUri()) ?: downloadPath
                     ),
                     style = MaterialTheme.typography.bodyLarge,
@@ -721,7 +801,7 @@ fun ColumnScope.DownloadsFrag() {
             buttons = {
                 TextButton(
                     onClick = {
-                        showMigrationDialog = false
+                        showVerifiedCopyDialog = false
                     }
                 ) {
                     Text(text = stringResource(android.R.string.cancel))
@@ -729,14 +809,26 @@ fun ColumnScope.DownloadsFrag() {
 
                 TextButton(
                     onClick = {
-                        showMigrationDialog = false
+                        showVerifiedCopyDialog = false
 
-                        coroutineScope.launch(dlCoroutine) {
-                            downloadUtil.migrateDownloads()
+                        coroutineScope.launch {
+                            val result = withContext(dlCoroutine) { downloadUtil.copyVerifiedDownloads() }
+                            val message = when {
+                                result.unavailable -> copyResources.getString(R.string.dl_verified_copy_unavailable)
+                                result.copied + result.alreadyExact + result.notCopied == 0 ->
+                                    copyResources.getString(R.string.dl_verified_copy_none)
+                                else -> copyResources.getString(
+                                    R.string.dl_verified_copy_result,
+                                    result.copied, result.alreadyExact, result.notCopied, result.conflicts,
+                                )
+                            }
+                            snackbarHostState.showSnackbar(
+                                message, withDismissAction = true, duration = SnackbarDuration.Long,
+                            )
                         }
                     }
                 ) {
-                    Text(text = stringResource(android.R.string.ok))
+                    Text(text = stringResource(R.string.dl_verified_copy_action))
                 }
             }
         )

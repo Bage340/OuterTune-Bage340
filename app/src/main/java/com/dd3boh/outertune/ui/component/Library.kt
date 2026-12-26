@@ -21,6 +21,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import com.dd3boh.outertune.R
 import androidx.navigation.NavController
 import com.dd3boh.outertune.db.entities.Album
 import com.dd3boh.outertune.db.entities.Artist
@@ -36,6 +38,8 @@ import com.dd3boh.outertune.ui.menu.ArtistMenu
 import com.dd3boh.outertune.ui.menu.MenuState
 import com.dd3boh.outertune.ui.menu.PlaylistMenu
 import com.dd3boh.outertune.ui.menu.YouTubePlaylistMenu
+import com.dd3boh.outertune.utils.PlaylistLibraryEntryKind
+import com.dd3boh.outertune.utils.libraryEntryKind
 import com.zionhuang.innertube.models.PlaylistItem
 import com.zionhuang.innertube.models.WatchEndpoint
 import kotlinx.coroutines.CoroutineScope
@@ -193,7 +197,7 @@ fun LibraryPlaylistListItem(
             onClick = {
                 menuState.show {
                     // TODO: investigate why song count is needed. Remove if not needed
-                    if (playlist.playlist.isEditable || playlist.playlist.isLocal || playlist.playlist.browseId == null || playlist.songCount != 0) {
+                    if (playlist.playlist.libraryEntryKind(playlist.songCount) != PlaylistLibraryEntryKind.ONLINE_PLAYLIST) {
                         PlaylistMenu(
                             navController = navController,
                             playlist = playlist,
@@ -201,7 +205,7 @@ fun LibraryPlaylistListItem(
                             onDismiss = menuState::dismiss
                         )
                     } else {
-                        val browseId = playlist.playlist.browseId
+                        val browseId = requireNotNull(playlist.playlist.browseId)
                         YouTubePlaylistMenu(
                             navController = navController,
                             playlist = PlaylistItem(
@@ -234,14 +238,15 @@ fun LibraryPlaylistListItem(
         ) {
             Icon(
                 Icons.Rounded.MoreVert,
-                contentDescription = null
+                contentDescription = if (playlist.playlist.isLocalBookmark)
+                    stringResource(R.string.app_playlist_bookmark_options) else null
             )
         }
     },
     modifier = modifier
         .fillMaxWidth()
         .clickable {
-            if (playlist.playlist.isEditable || playlist.playlist.isLocal || playlist.playlist.browseId == null || playlist.songCount != 0) {
+            if (playlist.playlist.libraryEntryKind(playlist.songCount) != PlaylistLibraryEntryKind.ONLINE_PLAYLIST) {
                 navController.navigate("local_playlist/${playlist.id}")
             } else {
                 navController.navigate("online_playlist/${playlist.playlist.browseId}")
@@ -264,7 +269,7 @@ fun LibraryPlaylistGridItem(
         .fillMaxWidth()
         .combinedClickable(
             onClick = {
-                if (playlist.playlist.isEditable || playlist.playlist.isLocal || playlist.playlist.browseId == null || playlist.songCount != 0) {
+                if (playlist.playlist.libraryEntryKind(playlist.songCount) != PlaylistLibraryEntryKind.ONLINE_PLAYLIST) {
                     navController.navigate("local_playlist/${playlist.id}")
                 } else {
                     navController.navigate("online_playlist/${playlist.playlist.browseId}")
@@ -272,7 +277,7 @@ fun LibraryPlaylistGridItem(
             },
             onLongClick = {
                 menuState.show {
-                    if (playlist.playlist.isEditable || playlist.songCount != 0) {
+                    if (playlist.playlist.isLocalBookmark || playlist.playlist.isEditable || playlist.songCount != 0) {
                         PlaylistMenu(
                             navController = navController,
                             playlist = playlist,

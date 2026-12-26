@@ -16,9 +16,11 @@ import com.dd3boh.outertune.db.PlaylistLibraryResult
 import com.dd3boh.outertune.db.entities.Playlist
 import com.dd3boh.outertune.db.entities.PlaylistEntity
 import com.dd3boh.outertune.db.entities.PlaylistFolderEntity
+import com.dd3boh.outertune.db.entities.PlaylistFolderMutationStatus
 import com.dd3boh.outertune.utils.PlaylistFolders
 import com.dd3boh.outertune.db.entities.PlaylistSong
 import com.dd3boh.outertune.db.entities.PlaylistSongMap
+import com.dd3boh.outertune.db.entities.canReorderLocalOccurrences
 import com.dd3boh.outertune.extensions.reversed
 import com.zionhuang.innertube.models.PlaylistItem
 import kotlinx.coroutines.flow.Flow
@@ -42,6 +44,23 @@ interface PlaylistsDao {
     @Query("SELECT * FROM playlist")
     fun playlistEntities(): List<PlaylistEntity>
 
+    @Transaction
+    fun removeMissingRemotePlaylistBookmarks(remoteBrowseIds: List<String>): Int {
+        val remoteIds = remoteBrowseIds.toHashSet()
+        return playlistEntities().filter {
+            !it.isLocal && !it.isLocalBookmark && it.bookmarkedAt != null &&
+                it.browseId != null && it.browseId !in remoteIds
+        }.sumOf { clearRemotePlaylistBookmark(it.id) }
+    }
+
+    @Query("""UPDATE playlist SET bookmarkedAt = NULL WHERE id = :playlistId
+        AND isLocal = 0 AND isLocalBookmark = 0 AND bookmarkedAt IS NOT NULL""")
+    fun clearRemotePlaylistBookmark(playlistId: String): Int
+
+    @Query("""UPDATE playlist SET bookmarkedAt = :bookmarkedAt WHERE id = :playlistId
+        AND bookmarkedAt IS NULL AND isLocalBookmark = 0 AND isLocal = 0""")
+    fun restoreRemotePlaylistBookmark(playlistId: String, bookmarkedAt: LocalDateTime): Int
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     fun insert(folder: PlaylistFolderEntity)
 
@@ -54,16 +73,21 @@ interface PlaylistsDao {
     @Query("UPDATE playlist SET name = :name WHERE id = :playlistId")
     fun renamePlaylist(playlistId: String, name: String)
 
+    fun createPlaylistFolder(parent: String, name: String): Boolean =
+        createPlaylistFolderResult(parent, name).accepted
+
     @Transaction
-    fun createPlaylistFolder(parent: String, name: String): Boolean {
-        if (!PlaylistFolders.validName(name)) return false
-        val base = PlaylistFolders.canonical(parent)
+    fun createPlaylistFolderResult(parent: String, name: String): PlaylistFolderMutationStatus {
+        if (!PlaylistFolders.validName(name)) return PlaylistFolderMutationStatus.INVALID
+        val base = runCatching { PlaylistFolders.canonical(parent) }.getOrNull()
+            ?: return PlaylistFolderMutationStatus.INVALID
         val paths = playlistFolderPaths()
-        if (base != PlaylistFolders.ROOT && PlaylistFolders.resolve(base, paths) == null) return false
-        val path = PlaylistFolders.child(base, name)
-        if (PlaylistFolders.resolve(path, paths) != null) return false
+        val actualParent = if (base == PlaylistFolders.ROOT) base else PlaylistFolders.resolve(base, paths)
+            ?: return PlaylistFolderMutationStatus.DESTINATION_MISSING
+        val path = PlaylistFolders.child(actualParent, name)
+        if (PlaylistFolders.resolve(path, paths) != null) return PlaylistFolderMutationStatus.NAME_IN_USE
         insert(PlaylistFolderEntity(path))
-        return true
+        return PlaylistFolderMutationStatus.APPLIED
     }
 
     @Transaction
@@ -74,53 +98,82 @@ interface PlaylistsDao {
         return setPlaylistPath(playlistId, resolvedPath) == 1
     }
 
-    fun renamePlaylistFolder(path: String, name: String): Boolean {
-        val source = PlaylistFolders.canonical(path)
-        return relocatePlaylistFolder(source, PlaylistFolders.parent(source), name)
+    fun renamePlaylistFolder(path: String, name: String): Boolean =
+        renamePlaylistFolderResult(path, name).accepted
+
+    fun renamePlaylistFolderResult(path: String, name: String): PlaylistFolderMutationStatus {
+        val source = runCatching { PlaylistFolders.canonical(path) }.getOrNull()
+            ?: return PlaylistFolderMutationStatus.INVALID
+        return relocatePlaylistFolderResult(source, PlaylistFolders.parent(source), name)
     }
 
     fun movePlaylistFolder(path: String, destinationParent: String): Boolean =
-        relocatePlaylistFolder(path, destinationParent, PlaylistFolders.name(path))
+        movePlaylistFolderResult(path, destinationParent).accepted
+
+    fun movePlaylistFolderResult(path: String, destinationParent: String): PlaylistFolderMutationStatus {
+        val source = runCatching { PlaylistFolders.canonical(path) }.getOrNull()
+            ?: return PlaylistFolderMutationStatus.INVALID
+        return relocatePlaylistFolderResult(source, destinationParent, PlaylistFolders.name(source))
+    }
+
+    fun relocatePlaylistFolder(path: String, destinationParent: String, newName: String): Boolean =
+        relocatePlaylistFolderResult(path, destinationParent, newName).accepted
 
     @Transaction
-    fun relocatePlaylistFolder(path: String, destinationParent: String, newName: String): Boolean {
-        val source = PlaylistFolders.canonical(path)
-        val plan = PlaylistFolders.relocationPlan(
-            source = source,
-            destinationParent = destinationParent,
-            paths = playlistFolderPaths(),
-            newName = newName,
-        ) ?: return false
-        if (plan.isEmpty()) return true
-
+    fun relocatePlaylistFolderResult(
+        path: String,
+        destinationParent: String,
+        newName: String,
+    ): PlaylistFolderMutationStatus {
+        if (!PlaylistFolders.validName(newName)) return PlaylistFolderMutationStatus.INVALID
+        val requested = runCatching { PlaylistFolders.canonical(path) to PlaylistFolders.canonical(destinationParent) }
+            .getOrNull() ?: return PlaylistFolderMutationStatus.INVALID
+        val paths = playlistFolderPaths()
+        if (requested.first == PlaylistFolders.ROOT) return PlaylistFolderMutationStatus.INVALID
+        val actualSource = PlaylistFolders.resolve(requested.first, paths)
+            ?: return PlaylistFolderMutationStatus.SOURCE_MISSING
+        val actualParent = if (requested.second == PlaylistFolders.ROOT) PlaylistFolders.ROOT
+        else PlaylistFolders.resolve(requested.second, paths) ?: return PlaylistFolderMutationStatus.DESTINATION_MISSING
+        if (PlaylistFolders.contains(actualSource, actualParent)) return PlaylistFolderMutationStatus.INVALID
+        val target = PlaylistFolders.child(actualParent, newName)
+        if (PlaylistFolders.same(actualSource, target)) return PlaylistFolderMutationStatus.UNCHANGED
+        if (PlaylistFolders.resolve(target, paths) != null) return PlaylistFolderMutationStatus.NAME_IN_USE
+        val plan = PlaylistFolders.relocationPlan(actualSource, actualParent, paths, newName)
+            ?: return PlaylistFolderMutationStatus.NAME_IN_USE
+        val canonicalTarget = plan.getValue(actualSource)
         plan.values.forEach { insert(PlaylistFolderEntity(it)) }
-        val target = plan.getValue(source)
-        playlistEntities().filter { PlaylistFolders.contains(source, it.path) }.forEach {
-            setPlaylistPath(it.id, PlaylistFolders.relocate(it.path, source, target))
+        playlistEntities().filter { PlaylistFolders.contains(actualSource, it.path) }.forEach {
+            check(setPlaylistPath(it.id, PlaylistFolders.relocate(it.path, actualSource, canonicalTarget)) == 1)
         }
         plan.keys.sortedByDescending { it.length }.forEach(::deletePlaylistFolderRow)
-        return true
+        return PlaylistFolderMutationStatus.APPLIED
     }
+
+    fun deletePlaylistFolder(path: String): Boolean = deletePlaylistFolderResult(path).accepted
 
     /** Remove organization only; every playlist in the subtree survives in the parent. */
     @Transaction
-    fun deletePlaylistFolder(path: String): Boolean {
-        val source = PlaylistFolders.resolve(path, playlistFolderPaths()) ?: return false
-        if (source == PlaylistFolders.ROOT) return false
+    fun deletePlaylistFolderResult(path: String): PlaylistFolderMutationStatus {
+        val requested = runCatching { PlaylistFolders.canonical(path) }.getOrNull()
+            ?: return PlaylistFolderMutationStatus.INVALID
+        if (requested == PlaylistFolders.ROOT) return PlaylistFolderMutationStatus.INVALID
+        val paths = playlistFolderPaths()
+        val source = PlaylistFolders.resolve(requested, paths) ?: return PlaylistFolderMutationStatus.SOURCE_MISSING
         playlistEntities().filter { PlaylistFolders.contains(source, it.path) }.forEach {
-            setPlaylistPath(it.id, PlaylistFolders.pathAfterDelete(it.path, source))
+            check(setPlaylistPath(it.id, PlaylistFolders.pathAfterDelete(it.path, source)) == 1)
         }
-        playlistFolderPaths().filter { PlaylistFolders.contains(source, it) }.forEach(::deletePlaylistFolderRow)
-        return true
+        paths.filter { PlaylistFolders.contains(source, it) }.forEach(::deletePlaylistFolderRow)
+        return PlaylistFolderMutationStatus.APPLIED
     }
 
     // region Gets
+    // Persisted download timestamps 0 and 1 mean invalid and in-progress, not completed.
     @Transaction
     @Query("""
         SELECT 
             p.*, 
             COUNT(psm.playlistId) AS songCount,
-            SUM(CASE WHEN s.dateDownload IS NOT NULL THEN 1 ELSE 0 END) AS downloadCount
+            SUM(CASE WHEN s.dateDownload > 1 THEN 1 ELSE 0 END) AS downloadCount
         FROM playlist p
             LEFT JOIN playlist_song_map psm ON p.id = psm.playlistId
             LEFT JOIN song s ON psm.songId = s.id
@@ -134,7 +187,7 @@ interface PlaylistsDao {
         SELECT 
             p.*, 
             COUNT(psm.playlistId) AS songCount,
-            SUM(CASE WHEN s.dateDownload IS NOT NULL THEN 1 ELSE 0 END) AS downloadCount
+            SUM(CASE WHEN s.dateDownload > 1 THEN 1 ELSE 0 END) AS downloadCount
         FROM playlist p
             LEFT JOIN playlist_song_map psm ON p.id = psm.playlistId
             LEFT JOIN song s ON psm.songId = s.id
@@ -148,7 +201,7 @@ interface PlaylistsDao {
         SELECT 
             p.*, 
             COUNT(psm.playlistId) AS songCount,
-            SUM(CASE WHEN s.dateDownload IS NOT NULL THEN 1 ELSE 0 END) AS downloadCount
+            SUM(CASE WHEN s.dateDownload > 1 THEN 1 ELSE 0 END) AS downloadCount
         FROM playlist p
             LEFT JOIN playlist_song_map psm ON p.id = psm.playlistId
             LEFT JOIN song s ON psm.songId = s.id
@@ -158,6 +211,22 @@ interface PlaylistsDao {
         LIMIT :previewSize
     """)
     fun searchPlaylists(query: String, previewSize: Int = Int.MAX_VALUE): Flow<List<Playlist>>
+
+    @Transaction
+    @Query("""
+        SELECT
+            p.*,
+            COUNT(psm.playlistId) AS songCount,
+            SUM(CASE WHEN s.dateDownload > 1 THEN 1 ELSE 0 END) AS downloadCount
+        FROM playlist p
+            LEFT JOIN playlist_song_map psm ON p.id = psm.playlistId
+            LEFT JOIN song s ON psm.songId = s.id
+        WHERE name LIKE :literalPattern ESCAPE '\'
+            AND s.inLibrary IS NOT NULL
+        GROUP BY p.id
+        LIMIT :previewSize
+    """)
+    fun searchLibraryPlaylists(literalPattern: String, previewSize: Int = Int.MAX_VALUE): Flow<List<Playlist>>
 
     @Transaction
     @Query("SELECT * FROM playlist_song_map WHERE playlistId = :playlistId ORDER BY position")
@@ -206,7 +275,7 @@ interface PlaylistsDao {
      *
      * 0 -> Use this one (WHERE p.bookmarkedAt IS NOT NULL OR p.isLocal = 1)
      * 1 -> local playlists (WHERE p.isLocal AND p.bookmarkedAt IS NOT NULL)
-     * 2 -> editable playlists (WHERE p.isEditable AND p.bookmarkedAt IS NOT NULL)
+     * 2 -> editable destinations (source editability does not make an app-only bookmark a target)
      */
     fun playlists(filter: PlaylistFilter, sortType: PlaylistSortType, descending: Boolean, variant: Int = 0, localSongsOnly: Boolean = false): Flow<List<Playlist>> {
         val orderBy = when (sortType) {
@@ -226,7 +295,7 @@ interface PlaylistsDao {
 
         val where = when (variant) {
             1 -> "WHERE p.isLocal AND p.bookmarkedAt IS NOT NULL"
-            2 -> "WHERE p.isEditable AND p.bookmarkedAt IS NOT NULL"
+            2 -> "WHERE p.isEditable AND p.bookmarkedAt IS NOT NULL AND p.isLocalBookmark = 0"
             else -> "WHERE p.bookmarkedAt IS NOT NULL OR p.isLocal = 1"
         }
 
@@ -234,7 +303,7 @@ interface PlaylistsDao {
             SELECT 
                 p.*, 
                 COUNT(psm.playlistId) AS songCount,
-                SUM(CASE WHEN s.dateDownload IS NOT NULL THEN 1 ELSE 0 END) AS downloadCount
+                SUM(CASE WHEN s.dateDownload > 1 THEN 1 ELSE 0 END) AS downloadCount
             FROM playlist p
                 LEFT JOIN playlist_song_map psm ON p.id = psm.playlistId
                 LEFT JOIN song s ON psm.songId = s.id
@@ -318,6 +387,44 @@ interface PlaylistsDao {
     """
     )
     fun move(playlistId: String, fromPosition: Int, toPosition: Int)
+
+    @Query("SELECT * FROM playlist WHERE id = :playlistId AND isLocal = 1 AND isLocalBookmark = 0")
+    fun localOccurrenceOrderOwner(playlistId: String): PlaylistEntity?
+
+    @Query("SELECT * FROM playlist_song_map WHERE playlistId = :playlistId ORDER BY position, id")
+    fun exactLocalPlaylistOccurrences(playlistId: String): List<PlaylistSongMap>
+
+    @Query("UPDATE playlist_song_map SET position = :position WHERE playlistId = :playlistId AND id = :occurrenceId")
+    fun setLocalPlaylistOccurrencePosition(playlistId: String, occurrenceId: Int, position: Int): Int
+
+    /**
+     * A local drop commits only on the same playlist and exact set/order of occurrences.
+     * Remote/synchronized playlists keep their separate existing write route.
+     */
+    @Transaction
+    fun reorderLocalPlaylistOccurrence(
+        owner: PlaylistEntity,
+        expected: List<PlaylistSongMap>,
+        movedOccurrence: Int,
+        destination: Int,
+    ): Boolean {
+        if (!owner.canReorderLocalOccurrences() || localOccurrenceOrderOwner(owner.id) != owner) return false
+        val current = exactLocalPlaylistOccurrences(owner.id)
+        if (current != expected || destination !in current.indices) return false
+        val from = current.indexOfFirst { it.id == movedOccurrence }
+        if (from < 0 || from == destination) return false
+        val sorted = current.toMutableList()
+        sorted.add(destination, sorted.removeAt(from))
+        // Preserve valid sparse positions. Only a deliberate change can resolve legacy ties.
+        val distinctSlots = (1 until current.size).all { current[it - 1].position < current[it].position }
+        sorted.forEachIndexed { index, occurrence ->
+            val position = if (distinctSlots) current[index].position else index
+            if (occurrence.position != position) {
+                check(setLocalPlaylistOccurrencePosition(owner.id, occurrence.id, position) == 1)
+            }
+        }
+        return true
+    }
     // endregion
 
     // region Deletes

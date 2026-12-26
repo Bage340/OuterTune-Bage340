@@ -28,9 +28,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,18 +58,21 @@ import com.dd3boh.outertune.db.entities.Song
 import com.dd3boh.outertune.extensions.toMediaItem
 import com.dd3boh.outertune.extensions.togglePlayPause
 import com.dd3boh.outertune.models.DirectoryTree
+import com.dd3boh.outertune.models.toMediaMetadata
+import com.dd3boh.outertune.ui.component.OfflineQueueGate
 import com.dd3boh.outertune.ui.component.PlayingIndicatorBox
+import com.dd3boh.outertune.ui.component.LocalQueueActions
 import com.dd3boh.outertune.ui.component.SwipeToQueueBox
+import com.dd3boh.outertune.ui.component.rememberLocalQueueActions
 import com.dd3boh.outertune.ui.component.button.IconButton
 import com.dd3boh.outertune.ui.menu.FolderMenu
 import com.dd3boh.outertune.ui.menu.MenuState
 import com.dd3boh.outertune.ui.menu.SongMenu
 import com.dd3boh.outertune.utils.joinByBullet
 import com.dd3boh.outertune.utils.makeTimeString
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -99,7 +101,12 @@ fun SongListItem(
     onPlay: () -> Unit,
     dragHandleModifier: Modifier? = null,
     modifier: Modifier = Modifier,
+    offlineQueueGate: OfflineQueueGate? = null,
+    localQueueActions: LocalQueueActions? = null,
+    isRowActionCurrent: (() -> Boolean)? = null,
 ) {
+    fun canAct() = isRowActionCurrent?.invoke() != false
+
     val menuState = LocalMenuState.current
     val haptic = LocalHapticFeedback.current
     val playerConnection = LocalPlayerConnection.current ?: return
@@ -145,15 +152,19 @@ fun SongListItem(
                     )
                 } else {
                     IconButton(
-                        onClick = {
+                        onClick = openMenu@{
+                            if (!canAct()) return@openMenu
                             if (showMenu) {
                                 menuState.show {
-                                    SongMenu(
+                                    if (!canAct()) {
+                                        LaunchedEffect(menuState) { menuState.dismiss() }
+                                    } else SongMenu(
                                         originalSong = song,
                                         playlistSong = playlistSong,
                                         playlist = playlist,
                                         navController = navController,
-                                        onDismiss = menuState::dismiss
+                                        onDismiss = menuState::dismiss,
+                                        offlineQueueGate = offlineQueueGate
                                     )
                                 }
                             }
@@ -183,22 +194,47 @@ fun SongListItem(
             isSelected = inSelectMode == true && isSelected,
             isActive = isActive,
             modifier = modifier.combinedClickable(
-                onClick = {
+                onClick = clickSong@{
+                    if (!canAct()) return@clickSong
                     if (inSelectMode == true) {
                         onSelectedChange(!isSelected)
                     } else if (isActive) {
-                        playerConnection.player.togglePlayPause()
+                        if (localQueueActions != null) {
+                            if (playerConnection.player.playWhenReady) {
+                                playerConnection.togglePlayback()
+                            } else {
+                                localQueueActions.onlyIfReadableWhen(song, ::canAct) {
+                                    val player = playerConnection.player
+                                    if (player.currentMediaItem?.mediaId == song.id && !player.playWhenReady) {
+                                        playerConnection.togglePlayback()
+                                    }
+                                }
+                            }
+                        } else if (offlineQueueGate == null || playerConnection.player.playWhenReady) {
+                            playerConnection.player.togglePlayPause()
+                        } else {
+                            offlineQueueGate.withReady(listOf(song.toMediaMetadata())) {
+                                if (canAct() && playerConnection.player.currentMediaItem?.mediaId == song.id &&
+                                    !playerConnection.player.playWhenReady) {
+                                    playerConnection.player.togglePlayPause()
+                                }
+                            }
+                        }
                     } else {
                         onPlay()
                     }
                 },
-                onLongClick = {
+                onLongClick = longClickSong@{
+                    if (!canAct()) return@longClickSong
                     if (inSelectMode == null) {
                         menuState.show {
-                            SongMenu(
+                            if (!canAct()) {
+                                LaunchedEffect(menuState) { menuState.dismiss() }
+                            } else SongMenu(
                                 originalSong = song,
                                 navController = navController,
-                                onDismiss = menuState::dismiss
+                                onDismiss = menuState::dismiss,
+                                offlineQueueGate = offlineQueueGate
                             )
                         }
                     } else if (!inSelectMode) {
@@ -214,7 +250,21 @@ fun SongListItem(
         item = song.toMediaItem(),
         content = { listItem() },
         snackbarHostState = snackbarHostState,
-        swipeEnabled = swipeEnabled
+        swipeEnabled = swipeEnabled,
+        confirmQueue = when {
+            localQueueActions != null -> {
+                { enqueue -> localQueueActions.onlyIfReadableWhen(song, ::canAct, enqueue) }
+            }
+            offlineQueueGate != null -> {
+                { enqueue ->
+                    if (canAct()) offlineQueueGate.withReady(listOf(song.toMediaMetadata())) {
+                        if (canAct()) enqueue()
+                    }
+                }
+            }
+            isRowActionCurrent != null -> { enqueue -> if (canAct()) enqueue() }
+            else -> null
+        }
     )
 }
 
@@ -260,23 +310,19 @@ fun SongFolderItem(
     navController: NavController,
     subtitle: String?,
 ) {
-    val coroutineScope = rememberCoroutineScope()
     val database = LocalDatabase.current
-    var subDirSongCount by remember {
-        mutableIntStateOf(0)
-    }
-    LaunchedEffect(Unit) {
+    val folderPath = folder.getFullSquashedDir()
+    val localQueueActions = rememberLocalQueueActions(folderPath)
+    var subDirSongCount by remember(folderPath) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(folderPath, subtitle) {
         if (subtitle == null) {
-            CoroutineScope(Dispatchers.IO).launch {
-                database.localSongCountInPath(folder.getFullSquashedDir()).first()
-                subDirSongCount = database.localSongCountInPath(folder.getFullSquashedDir()).first()
-            }
+            subDirSongCount = withContext(Dispatchers.IO) { database.localSongCountInPath(folderPath).first() }
         }
     }
 
     ListItem(
         title = folderTitle ?: folder.currentDir,
-        subtitle = subtitle ?: pluralStringResource(R.plurals.n_song, subDirSongCount, subDirSongCount),
+        subtitle = subtitle ?: subDirSongCount?.let { pluralStringResource(R.plurals.n_song, it, it) },
         thumbnailContent = {
             Icon(
                 Icons.Rounded.Folder,
@@ -291,9 +337,9 @@ fun SongFolderItem(
                     menuState.show {
                         FolderMenu(
                             folder = folder,
-                            coroutineScope = coroutineScope,
                             navController = navController,
-                            onDismiss = menuState::dismiss
+                            onDismiss = menuState::dismiss,
+                            localQueueActions = localQueueActions,
                         )
                     }
                     haptic.performHapticFeedback(HapticFeedbackType.Companion.ContextClick)

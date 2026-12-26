@@ -2,6 +2,7 @@ package com.dd3boh.outertune.db
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import android.util.Log
 import androidx.core.content.contentValuesOf
 import androidx.room.AutoMigration
 import androidx.room.Database
@@ -42,10 +43,14 @@ import com.dd3boh.outertune.db.entities.SongGenreMap
 import com.dd3boh.outertune.db.entities.SortedSongAlbumMap
 import com.dd3boh.outertune.db.entities.SortedSongArtistMap
 import com.dd3boh.outertune.extensions.toSQLiteQuery
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 import java.util.Date
+import java.util.concurrent.Callable
+import java.util.concurrent.RejectedExecutionException
 
 class MusicDatabase(
     private val delegate: InternalDatabase,
@@ -76,10 +81,199 @@ class MusicDatabase(
     suspend fun <T> withTransferTransaction(block: suspend MusicDatabase.() -> T): T =
         delegate.withTransaction { block(this@MusicDatabase) }
 
+    private val listeningCommitFence = Any()
+    private var listeningHistoryGeneration = 0L
+    private var listeningRetiredForRestore = false
+    private var listeningPolicyTransition: Any? = null
+
+    // Executor-confined, never serialized or reconstructed from existing Stats-only events.
+    private val ownedListeningPrefixes = LinkedHashSet<ListeningPrefixTicket>()
+
+    internal fun listeningHistoryGeneration(): Long =
+        synchronized(listeningCommitFence) { listeningHistoryGeneration }
+
+    private fun canAdmitListening(generation: Long): Boolean =
+        !listeningRetiredForRestore && listeningPolicyTransition == null && generation == listeningHistoryGeneration
+
+    private fun acknowledgeHistoryCount(event: Event) {
+        if (!event.countsAsHistory) return
+        val date = event.timestamp
+        insert(PlayCountEntity(event.songId, date.year, date.monthValue, 0))
+        incrementPlayCount(event.songId, date.year, date.monthValue)
+    }
+
+    /** Admission is synchronous; success means the Event and any PlayCount actually committed. */
+    internal fun enqueueMeasuredListening(generation: Long, event: Event): Deferred<Boolean>? =
+        synchronized(listeningCommitFence) {
+            if (!canAdmitListening(generation)) return@synchronized null
+            enqueueListeningTransaction {
+                val inserted = insert(event) != -1L
+                if (inserted) acknowledgeHistoryCount(event)
+                inserted
+            }
+        }
+
+    internal fun openListeningPrefix(generation: Long, songId: String): ListeningPrefixTicket? =
+        synchronized(listeningCommitFence) {
+            if (canAdmitListening(generation) && songId.isNotBlank()) ListeningPrefixTicket(generation, songId) else null
+        }
+
+    /** Measured data is already a regular Stats-only row, never a payload to replay on startup. */
+    internal fun enqueueListeningPrefixSample(ticket: ListeningPrefixTicket, event: Event): Deferred<Boolean>? =
+        synchronized(listeningCommitFence) {
+            val epoch = event.endedAtEpochMs ?: return@synchronized null
+            if (!canAdmitListening(ticket.historyGeneration) || !isTrackedListeningInput(ticket, event) ||
+                event.countsAsHistory || event.isSkip
+            ) return@synchronized null
+            var created: Long? = null
+            enqueueListeningTransaction(settle = { committed ->
+                if (committed) {
+                    created?.let {
+                        ticket.rowId = it
+                        ownedListeningPrefixes.add(ticket)
+                    }
+                    ticket.measuredMs = event.playTime
+                }
+            }) {
+                if (ticket.retired || event.playTime <= ticket.measuredMs) return@enqueueListeningTransaction false
+                val existing = ticket.rowId
+                if (existing != null) {
+                    advanceOwnedListeningPrefix(existing, ticket.songId, event.timestamp, epoch, event.playTime,
+                        countsAsHistory = false, isSkip = false) == 1
+                } else if (ownedListeningPrefixes.size >= MAX_OWNED_LISTENING_PREFIXES) {
+                    false
+                } else {
+                    val id = insert(event)
+                    if (id > 0) created = id
+                    id > 0
+                }
+            }
+        }
+
+    /** Complete the same committed row or use the ordinary insert when no sample was committed. */
+    internal fun enqueueListeningPrefixFinal(ticket: ListeningPrefixTicket, event: Event): Deferred<Boolean>? =
+        synchronized(listeningCommitFence) {
+            val epoch = event.endedAtEpochMs ?: return@synchronized null
+            if (!canAdmitListening(ticket.historyGeneration) || !isTrackedListeningInput(ticket, event)) {
+                return@synchronized null
+            }
+            enqueueListeningTransaction(settle = { ownedListeningPrefixes.remove(ticket) }) {
+                if (ticket.retired) return@enqueueListeningTransaction false
+                // A failed terminal transaction leaves the already committed Stats-only row, not
+                // authorization to retry a final playback observation or create another row.
+                ticket.retired = true
+                if (event.playTime < ticket.measuredMs) return@enqueueListeningTransaction false
+                val existing = ticket.rowId
+                val recorded = if (existing == null) {
+                    insert(event) > 0
+                } else {
+                    advanceOwnedListeningPrefix(existing, ticket.songId, event.timestamp, epoch, event.playTime,
+                        event.countsAsHistory, event.isSkip) == 1
+                }
+                if (recorded) acknowledgeHistoryCount(event)
+                recorded
+            }
+        }
+
+    private fun isTrackedListeningInput(ticket: ListeningPrefixTicket, event: Event): Boolean =
+        event.id == 0L && event.songId == ticket.songId && event.sourceKey == null &&
+            event.isDurationKnown && event.playTime > 0
+
+    /** No new DB write: a measured prefix stays ordinary Stats after an unowned/failed final. */
+    internal fun abandonListeningPrefix(ticket: ListeningPrefixTicket) {
+        synchronized(listeningCommitFence) {
+            if (listeningRetiredForRestore || listeningPolicyTransition != null &&
+                ticket.historyGeneration != listeningHistoryGeneration
+            ) return
+            try {
+                delegate.transactionExecutor.execute {
+                    ticket.retired = true
+                    ownedListeningPrefixes.remove(ticket)
+                }
+            } catch (_: RejectedExecutionException) {
+                // The retired executor cannot accept a subsequent write either.
+            }
+        }
+    }
+
+    private fun retireOwnedListeningPrefixes() {
+        ownedListeningPrefixes.forEach { it.retired = true }
+        ownedListeningPrefixes.clear()
+    }
+
+    /** Clearing orders after already queued writes and rejects completions captured before Clear. */
+    internal fun clearListeningHistoryInOrder(): Deferred<Boolean> =
+        synchronized(listeningCommitFence) {
+            if (listeningRetiredForRestore) return@synchronized CompletableDeferred(false)
+            listeningHistoryGeneration++
+            enqueueListeningTransaction(settle = { retireOwnedListeningPrefixes() }) {
+                clearListenHistory()
+                true
+            }
+        }
+
+    /** Close admission until the caller has also persisted the new Pause preference. */
+    internal fun beginListeningPrivacyChange(): ListeningPrivacyChange? =
+        synchronized(listeningCommitFence) {
+            if (listeningRetiredForRestore) return@synchronized null
+            listeningHistoryGeneration++
+            val token = Any()
+            listeningPolicyTransition = token
+            ListeningPrivacyChange(token, enqueueListeningTransaction(settle = { committed ->
+                // On failure keep references for a later explicit retry; old generation is never admitted.
+                if (committed) retireOwnedListeningPrefixes()
+            }) {
+                ownedListeningPrefixes.forEach { ticket ->
+                    ticket.rowId?.let { deleteOwnedListeningPrefix(it, ticket.songId) }
+                }
+                true
+            })
+        }
+
+    internal suspend fun confirmListeningPrivacyChange(change: ListeningPrivacyChange) {
+        if (!change.revoked.await()) return
+        synchronized(listeningCommitFence) {
+            if (listeningPolicyTransition === change.token) listeningPolicyTransition = null
+        }
+    }
+
+    /** Stop admitting completions before the validated database can be closed or replaced. */
+    internal fun sealListeningWritesForRestore(): Deferred<Boolean> =
+        synchronized(listeningCommitFence) {
+            listeningRetiredForRestore = true
+            listeningHistoryGeneration++
+            enqueueListeningTransaction(settle = { retireOwnedListeningPrefixes() }) { true }
+        }
+
+    private fun enqueueListeningTransaction(
+        settle: (Boolean) -> Unit = {},
+        block: MusicDatabase.() -> Boolean,
+    ): Deferred<Boolean> {
+        val receipt = CompletableDeferred<Boolean>()
+        try {
+            delegate.transactionExecutor.execute {
+                val committed = try {
+                    delegate.runInTransaction(Callable { block(this@MusicDatabase) })
+                } catch (_: Exception) {
+                    // This is a queued callback, not a suspending operation. Do not leave a
+                    // caller with an unresolved receipt or report storage errors as success.
+                    Log.w("MusicDatabase", "Could not commit listening history")
+                    false
+                }
+                settle(committed)
+                receipt.complete(committed)
+            }
+        } catch (_: RejectedExecutionException) {
+            receipt.complete(false)
+        }
+        return receipt
+    }
+
     fun close() = delegate.close()
 
     companion object {
-        const val MUSIC_DATABASE_VERSION = 22
+        const val MUSIC_DATABASE_VERSION = 25
+        private const val MAX_OWNED_LISTENING_PREFIXES = 3 // Current plus short terminal handoffs.
     }
 }
 
@@ -130,6 +324,9 @@ class MusicDatabase(
         AutoMigration(from = 18, to = 19), // Recent activity
         AutoMigration(from = 19, to = 20, spec = Migration19To20::class), // Db optimization, remove totalplaytime, local media fields
         AutoMigration(from = 20, to = 21), // Lyrics provider column
+        AutoMigration(from = 22, to = 23),
+        AutoMigration(from = 23, to = 24),
+        AutoMigration(from = 24, to = 25),
     ]
 )
 @TypeConverters(Converters::class)

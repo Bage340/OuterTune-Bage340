@@ -8,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.Icon
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -15,7 +16,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -39,17 +39,17 @@ fun AddToQueueDialog(
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val queueBoard by playerConnection.queueBoard.collectAsState()
-    var queues by remember {
-        mutableStateOf(emptyList<MultiQueueObject>())
+    val ready by playerConnection.service.qbInit.collectAsState()
+    if (!ready) {
+        LaunchedEffect(playerConnection) { playerConnection.service.initQueue(forceReload = false) }
+        ListDialog(onDismiss = onDismiss) { item { CircularProgressIndicator() } }
+        return
     }
+    val queues = queueBoard.masterQueues.toList().asReversed()
     var showCreateQueueDialog by rememberSaveable {
         mutableStateOf(false)
     }
 
-
-    LaunchedEffect(Unit) {
-        queues = queueBoard.getAllQueues().reversed()
-    }
 
     ListDialog(
         onDismiss = onDismiss
@@ -86,10 +86,19 @@ fun AddToQueueDialog(
     }
 
     if (showCreateQueueDialog) {
+        val required = stringResource(R.string.queue_name_required)
+        val duplicate = stringResource(R.string.queue_name_in_use)
         TextFieldDialog(
             icon = { Icon(imageVector = Icons.Rounded.Add, contentDescription = null) },
             title = { Text(text = stringResource(R.string.create_queue)) },
             initialTextFieldValue = TextFieldValue(initialTextFieldValue ?: ""),
+            inputError = { name ->
+                when {
+                    name.isBlank() -> required
+                    queueBoard.masterQueues.any { it.title == name } -> duplicate
+                    else -> null
+                }
+            },
             onDismiss = { showCreateQueueDialog = false },
             onDone = { queuetName ->
                 onAdd(queuetName)
@@ -102,21 +111,31 @@ fun AddToQueueDialog(
 @Composable
 fun EditQueueDialog(
     queue: MultiQueueObject,
+    isTargetLive: () -> Boolean,
     onDismiss: () -> Unit,
 ) {
     val playerConnection = LocalPlayerConnection.current?: return
     val queueBoard by playerConnection.queueBoard.collectAsState()
+    val required = stringResource(R.string.queue_name_required)
+    val duplicate = stringResource(R.string.queue_name_in_use)
     TextFieldDialog(
         icon = { Icon(imageVector = Icons.Rounded.Edit, contentDescription = null) },
         title = { Text(text = stringResource(R.string.edit_playlist)) },
         onDismiss = onDismiss,
+        inputError = { name ->
+            when {
+                name.isBlank() -> required
+                queueBoard.masterQueues.any { it.id != queue.id && it.title == name } -> duplicate
+                else -> null
+            }
+        },
         initialTextFieldValue = TextFieldValue(
             queue.title,
             TextRange(queue.title.length)
         ),
         onDone = { name ->
+            if (isTargetLive() && queueBoard.ownsSavedQueueCard(queue)) queueBoard.renameQueue(queue, name)
             onDismiss()
-            queueBoard.renameQueue(queue, name)
         }
     )
 }

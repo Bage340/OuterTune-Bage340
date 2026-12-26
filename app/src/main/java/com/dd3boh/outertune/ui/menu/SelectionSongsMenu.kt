@@ -21,7 +21,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,6 +38,8 @@ import com.dd3boh.outertune.LocalSyncUtils
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.extensions.toMediaItem
 import com.dd3boh.outertune.models.MediaMetadata
+import com.dd3boh.outertune.ui.component.OfflineQueueGate
+import com.dd3boh.outertune.ui.component.withReadyOrOriginal
 import com.dd3boh.outertune.playback.queues.ListQueue
 import com.dd3boh.outertune.ui.dialog.AddToPlaylistDialog
 import com.dd3boh.outertune.ui.dialog.AddToQueueDialog
@@ -55,6 +56,7 @@ fun SelectionMediaMetadataMenu(
     selection: List<MediaMetadata>,
     onDismiss: () -> Unit,
     clearAction: () -> Unit,
+    offlineQueueGate: OfflineQueueGate? = null,
     onRemoveFromHistory: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -76,9 +78,10 @@ fun SelectionMediaMetadataMenu(
         mutableStateOf(selection.isNotEmpty() && selection.all { it.liked })
     }
 
-    var downloadState by remember {
-        mutableIntStateOf(Download.STATE_STOPPED)
+    var downloadDates by remember {
+        mutableStateOf(emptyList<LocalDateTime?>())
     }
+    val downloadState = getDownloadState(downloadDates)
 
     var showChooseQueueDialog by rememberSaveable {
         mutableStateOf(false)
@@ -97,7 +100,7 @@ fun SelectionMediaMetadataMenu(
             val selection = selection.filterNot { it.isLocal }
             if (selection.isEmpty()) return@LaunchedEffect
             downloadUtil.downloads.collect { downloads ->
-                downloadState = getDownloadState(selection.map { downloads[it.id] })
+                downloadDates = selection.map { downloads[it.id] }
             }
         }
     }
@@ -116,12 +119,9 @@ fun SelectionMediaMetadataMenu(
             title = R.string.play
         ) {
             onDismiss()
-            playerConnection.playQueue(
-                ListQueue(
-                    title = selectionQueueTitle,
-                    items = selection
-                )
-            )
+            offlineQueueGate.withReadyOrOriginal(selection) { ready ->
+                playerConnection.playQueue(ListQueue(title = selectionQueueTitle, items = ready))
+            }
             clearAction()
         }
 
@@ -130,7 +130,9 @@ fun SelectionMediaMetadataMenu(
             title = R.string.play_next,
         ) {
             onDismiss()
-            playerConnection.enqueueNext(selection.map { it.toMediaItem() })
+            offlineQueueGate.withReadyOrOriginal(selection) { ready ->
+                playerConnection.enqueueNext(ready.map { it.toMediaItem() })
+            }
             clearAction()
         }
 
@@ -139,13 +141,9 @@ fun SelectionMediaMetadataMenu(
             title = R.string.shuffle
         ) {
             onDismiss()
-            playerConnection.playQueue(
-                ListQueue(
-                    title = selectionQueueTitle,
-                    items = selection,
-                    startShuffled = true,
-                )
-            )
+            offlineQueueGate.withReadyOrOriginal(selection) { ready ->
+                playerConnection.playQueue(ListQueue(title = selectionQueueTitle, items = ready, startShuffled = true))
+            }
             clearAction()
         }
 
@@ -219,7 +217,7 @@ fun SelectionMediaMetadataMenu(
 
         val cancelDownload = downloadState == Download.STATE_QUEUED || downloadState == Download.STATE_DOWNLOADING
         DownloadGridMenu(
-            state = downloadState,
+            localDateTimes = downloadDates,
             onDownload = {
                 val songs = selection.filterNot { it.isLocal }
                 downloadUtil.download(songs)
@@ -254,14 +252,9 @@ fun SelectionMediaMetadataMenu(
     if (showChooseQueueDialog) {
         AddToQueueDialog(
             onAdd = { queueName ->
-                val q = queueBoard.addQueue(
-                    queueName,
-                    selection,
-                    forceInsert = true,
-                    delta = false
-                )
-                q?.let {
-                    queueBoard.setCurrQueue(it)
+                offlineQueueGate.withReadyOrOriginal(selection) { ready ->
+                    val q = queueBoard.addQueue(queueName, ready, forceInsert = true, delta = false)
+                    q?.let { queueBoard.setCurrQueue(it) }
                 }
             },
             onDismiss = {

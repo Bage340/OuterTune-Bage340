@@ -284,6 +284,12 @@
     <string name="playlist_library_empty">Bu çalma listesinde eklenecek şarkı yok.</string>
     <string name="playlist_library_failed">Çalma listesindeki şarkılar kitaplığa eklenemedi.</string>
     <string name="playlist_library_in_progress">Çalma listesindeki şarkılar kitaplığa ekleniyor…</string>
+    <string name="playlist_add_progress">%2$d şarkıdan %1$d tanesi eklendi</string>
+    <string name="playlist_add_preparing">Şarkılar hazırlanıyor…</string>
+    <string name="playlist_add_reconciling">Çalma listesi değişiklikleri kontrol ediliyor…</string>
+    <string name="playlist_add_failed">Ekleme durduruldu. Onaylanan şarkılar korundu; yeniden denemeden önce çalma listesini kontrol edin.</string>
+    <string name="playlist_add_reconciliation_failed">Çalma listesi kontrol edilemedi. Yeniden eklemeden önce eşitleyin.</string>
+    <string name="playlist_add_busy">Bu çalma listesi zaten güncelleniyor.</string>
     <string name="download_parallelism_title">Paralel indirmeler</string>
     <string name="download_parallelism_description">Aynı anda en fazla 3 şarkı indirin. Daha fazlası ağ hatalarını artırabilir.</string>
     <string name="download_shared_directory_warning">İki uygulamanın da aynı dosyalara yazmasını önlemek için Stable ve Preview sürümlerinde farklı indirme klasörleri kullanın.</string>
@@ -298,4 +304,18 @@
     <string name="transfer_exported">Dışa aktarma tamamlandı</string>
     <string name="transfer_imported">%1$d yeni parça ve %2$d çalma listesi öğesi içe aktarıldı</string>
     <string name="transfer_failed">Aktarım başarısız oldu</string>
+    <string name="playback_witness_title">Ses akışı denetimi</string>
+    <string name="playback_witness_start">Denetimi başlat</string>
+    <string name="playback_witness_stop">Denetimi durdur</string>
+    <string name="playback_witness_waiting">Yeni ses verisi bekleniyor…</string>
+    <string name="playback_witness_no_proof">Ağdan gelen ses baytı doğrulanmadı</string>
+    <string name="playback_witness_bytes">Ağdan gelen doğrulanmış ses: %1$d bayt</string>
+    <string name="download_cache_check">İndirme önbelleğini denetle</string>
+    <string name="download_cache_checking">Yerel önbellek okunuyor…</string>
+    <string name="download_cache_complete">Tam önbellek kapsamı</string>
+    <string name="download_cache_partial">Kısmi önbellek kapsamı</string>
+    <string name="download_cache_unstable">İndirme önbelleği denetim sırasında değişti</string>
+    <string name="download_cache_unknown">İndirme önbelleği doğrulanamadı</string>
+    <string name="download_cache_limit">İndirme önbelleği denetim sınırını aşıyor</string>
+    <string name="download_cache_witness">%3$d aralıkta %2$d bayttan %1$d bayt\nSHA-256: %4$s</string>
 </resources>

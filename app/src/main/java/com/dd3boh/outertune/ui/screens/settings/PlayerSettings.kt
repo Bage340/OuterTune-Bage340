@@ -40,6 +40,7 @@ import com.dd3boh.outertune.constants.ENABLE_FFMETADATAEX
 import com.dd3boh.outertune.constants.KeepAliveKey
 import com.dd3boh.outertune.constants.KeepScreenOn
 import com.dd3boh.outertune.constants.KeepScreenOnKey
+import com.dd3boh.outertune.constants.DEFAULT_STOP_MUSIC_ON_TASK_CLEAR
 import com.dd3boh.outertune.constants.StopMusicOnTaskClearKey
 import com.dd3boh.outertune.constants.TopBarInsets
 import com.dd3boh.outertune.ui.component.ColumnWithContentPadding
@@ -81,7 +82,7 @@ fun PlayerSettings(
     )
     val (stopMusicOnTaskClear, onStopMusicOnTaskClearChange) = rememberPreference(
         key = StopMusicOnTaskClearKey,
-        defaultValue = true
+        defaultValue = DEFAULT_STOP_MUSIC_ON_TASK_CLEAR
     )
 
     ColumnWithContentPadding(

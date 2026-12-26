@@ -9,6 +9,11 @@ internal enum class PlaybackSourceKind {
     REMOTE,
 }
 
+/** A shorter file is not proof of corruption, but a bounded full source can play instead. */
+internal fun preferBoundedDownloadOverPhysical(physicalBytes: Long?, cacheBytes: Long, position: Long, length: Long): Boolean =
+    physicalBytes != null && physicalBytes > 0 && physicalBytes < cacheBytes && position in 0 until cacheBytes &&
+        (length == -1L || (length > 0L && length <= cacheBytes - position))
+
 internal fun selectPlaybackSourceKind(
     customDownloadFound: Boolean,
     databaseFileFound: Boolean,

@@ -3,7 +3,6 @@ package com.dd3boh.outertune.lyrics
 import android.content.Context
 import android.util.Log
 import android.util.LruCache
-import com.dd3boh.outertune.constants.LyricSourcePrefKey
 import com.dd3boh.outertune.constants.LyricTrimKey
 import com.dd3boh.outertune.constants.MultilineLrcKey
 import com.dd3boh.outertune.db.MusicDatabase
@@ -18,11 +17,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.akanework.gramophone.logic.utils.LrcUtils
@@ -40,11 +39,15 @@ enum class LyricsFetchRole(val log: String) {
 }
 
 @Singleton
-class LyricsHelper @Inject constructor(
-    @ApplicationContext private val context: Context,
-    val database: MusicDatabase
+class LyricsHelper internal constructor(
+    private val context: Context,
+    val database: MusicDatabase,
+    private val lyricsProviders: List<LyricsProvider>,
 ) {
-    private val lyricsProviders =
+    @Inject
+    constructor(@ApplicationContext context: Context, database: MusicDatabase) : this(
+        context,
+        database,
         listOf(
             YouTubeLyricsProvider,
             LrcLibLyricsProvider,
@@ -52,22 +55,16 @@ class LyricsHelper @Inject constructor(
             SimpMusicLyricsProvider,
             KuGouLyricsProvider,
             YouTubeSubtitleLyricsProvider,
-        )
+        ),
+    )
     private val cache = LruCache<ManualLyricsCacheKey, List<LyricsResult>>(MAX_CACHE_SIZE)
     private val fetchCoordinator = LyricsFetchCoordinator()
-    val fetchStates = fetchCoordinator.states
+    private val automaticRefresh = AutomaticLyricsRefresh()
+    internal val fetchStates = fetchCoordinator.states
+    internal fun trackPreference(mediaId: String) = observeTrackLyricsPreference(context.dataStore, mediaId)
+    internal fun localPreference(mediaId: String) = trackPreference(mediaId).map { it.preferLocal }.distinctUntilChanged()
 
-    /**
-     * Per-videoId mutexes that make [fetchAndStoreRemote] single-flight: at most one fetch runs for a
-     * given videoId at a time, and each fetch re-checks the database under the lock before starting.
-     * Entries are never removed, so the map grows by the number of songs fetched during the process
-     * lifetime; it is released when the process ends.
-     */
-    private val fetchMutexes = HashMap<String, Mutex>()
-    private val fetchMutexesGuard = Mutex()
-
-    private suspend fun fetchMutexFor(videoId: String): Mutex =
-        fetchMutexesGuard.withLock { fetchMutexes.getOrPut(videoId) { Mutex() } }
+    private val fetchLocks = LyricsFetchLocks()
 
     /**
      * Resolve lyrics for a song from the stored database row, the local .lrc file and the remote
@@ -81,12 +78,14 @@ class LyricsHelper @Inject constructor(
      */
     suspend fun getLyrics(mediaMetadata: MediaMetadata): SemanticLyrics? {
         val parserOptions = getParserOptions()
-        val prefLocal = isLocalPreferred()
+        val prefLocal = isLocalPreferred(mediaMetadata.id)
 
         val dbEntity = database.lyrics(mediaMetadata.id).first()
         val dbLyrics = dbEntity?.lyrics
         val hasPositive = dbLyrics != null && dbLyrics != LYRICS_NOT_FOUND
-        val localLyrics = if (prefLocal || !hasPositive) getLocalLyrics(mediaMetadata, parserOptions) else null
+        val localLyrics = if (prefLocal || !hasPositive) {
+            withContext(Dispatchers.IO) { getLocalLyrics(mediaMetadata, parserOptions) }
+        } else null
         if (prefLocal && localLyrics != null) return localLyrics
         if (hasPositive) {
             var usable = dbLyrics
@@ -138,23 +137,27 @@ class LyricsHelper @Inject constructor(
         role: LyricsFetchRole,
         forceRefresh: Boolean = false,
     ) {
+        val selection = ProviderSelection.snapshot(context, lyricsProviders)
         val fetch: suspend () -> RemoteLyricsResult? = {
-            fetchMutexFor(mediaMetadata.id).withLock {
+            fetchLocks.withLock(mediaMetadata.id) {
                 try {
                     // The enabled providers and their signature are pinned once here so the search set, the
                     // all-NotFound decision and the stored signature all use the same snapshot.
-                    val selection = ProviderSelection.snapshot(context, lyricsProviders)
+                    val currentSelection = ProviderSelection.snapshot(context, lyricsProviders)
+                    if (!forceRefresh && currentSelection.signature != selection.signature) return@withLock null
                     val existing = database.lyrics(mediaMetadata.id).first()
-                    if (!shouldFetchLyrics(existing, selection.signature, System.currentTimeMillis(), forceRefresh)) {
+                    // Refetch is a lookup retry, not permission to replace selected or handwritten text.
+                    if (forceRefresh && !canAutomaticallyRefreshLyrics(existing)) return@withLock null
+                    if (!shouldFetchLyrics(existing, currentSelection.signature, System.currentTimeMillis(), forceRefresh)) {
                         return@withLock null
                     }
-                    val result = getRemoteLyrics(mediaMetadata, role, selection)
+                    if (!forceRefresh && hasPreferredUsableLocalLyrics(mediaMetadata)) return@withLock null
+                    val result = getRemoteLyrics(mediaMetadata, role, currentSelection)
+                    if (!forceRefresh && hasPreferredUsableLocalLyrics(mediaMetadata)) return@withLock null
                     val now = System.currentTimeMillis()
-                    val entity = lyricsEntityForResult(mediaMetadata.id, result, selection.signature, now, existing)
+                    val entity = persistLyricsResult(database, mediaMetadata.id, result, currentSelection.signature, now, existing,
+                        preserveIdenticalPayload = true)
                     if (entity != null) {
-                        withContext(Dispatchers.IO) {
-                            database.upsert(entity)
-                        }
                         Log.d(
                             TAG,
                             "saved: videoId=${mediaMetadata.id} role=${role.log} " +
@@ -171,9 +174,91 @@ class LyricsHelper @Inject constructor(
                 }
             }
         }
-        if (role == LyricsFetchRole.PREFETCH) fetch()
-        else fetchCoordinator.fetch(mediaMetadata.id, fetch)
+        val request: suspend () -> RemoteLyricsResult? = {
+            if (forceRefresh) fetch()
+            else automaticRefresh.run(refreshKey(mediaMetadata, selection.signature), awaitExisting = true, retainGuarded = false, fetch = fetch)
+        }
+        if (role == LyricsFetchRole.PREFETCH) request()
+        else fetchCoordinator.fetch(mediaMetadata.id,
+            if (role == LyricsFetchRole.MANUAL && forceRefresh) LyricsLookupOrigin.EXPLICIT else LyricsLookupOrigin.AUTOMATIC,
+            request)
     }
+
+    suspend fun refreshAutomatically(mediaMetadata: MediaMetadata) = withContext(Dispatchers.IO) {
+        val selection = ProviderSelection.snapshot(context, lyricsProviders)
+        automaticRefresh.run(refreshKey(mediaMetadata, selection.signature), retainGuarded = false) {
+            refreshAutomaticPayload(mediaMetadata, selection, publishState = true)
+        }
+    }
+
+    suspend fun synchronizeDownloadedLyrics(mediaMetadata: MediaMetadata): LyricsSyncOutcome = withContext(Dispatchers.IO) {
+        if (mediaMetadata.isLocal) return@withContext LyricsSyncOutcome.SKIPPED
+        val before = database.lyrics(mediaMetadata.id).first()
+        if (!canAutomaticallyRefreshLyrics(before)) return@withContext LyricsSyncOutcome.PRESERVED
+        // Honor the current source choice even if a previous provider outcome is
+        // still in the shared cooldown. A local sidecar needs no cache write.
+        if (hasPreferredUsableLocalLyrics(mediaMetadata)) return@withContext LyricsSyncOutcome.PRESERVED
+        val selection = ProviderSelection.snapshot(context, lyricsProviders)
+        val outcome = automaticRefresh.summarize(
+            refreshKey(mediaMetadata, selection.signature), retainGuarded = false,
+        ) {
+            refreshAutomaticPayload(mediaMetadata, selection)
+        }
+        val after = database.lyrics(mediaMetadata.id).first()
+        if (!canAutomaticallyRefreshLyrics(after)) return@withContext LyricsSyncOutcome.PRESERVED
+        when (outcome) {
+            AutomaticLyricsRefresh.Outcome.FOUND -> when {
+                after == null || after.lyrics == LYRICS_NOT_FOUND -> LyricsSyncOutcome.SKIPPED
+                after.lyrics == before?.lyrics -> LyricsSyncOutcome.UNCHANGED
+                else -> LyricsSyncOutcome.UPDATED
+            }
+            AutomaticLyricsRefresh.Outcome.NOT_FOUND -> LyricsSyncOutcome.UNAVAILABLE
+            AutomaticLyricsRefresh.Outcome.FAILED -> LyricsSyncOutcome.FAILED
+            AutomaticLyricsRefresh.Outcome.SKIPPED -> LyricsSyncOutcome.SKIPPED
+            AutomaticLyricsRefresh.Outcome.GUARDED -> if (hasPreferredUsableLocalLyrics(mediaMetadata)) {
+                LyricsSyncOutcome.PRESERVED
+            } else LyricsSyncOutcome.SKIPPED
+        }
+    }
+
+    private suspend fun hasPreferredUsableLocalLyrics(mediaMetadata: MediaMetadata): Boolean =
+        mediaMetadata.localPath != null && isLocalPreferred(mediaMetadata.id) && getLocalLyrics(mediaMetadata, getParserOptions()) != null
+
+    private suspend fun refreshAutomaticPayload(
+        mediaMetadata: MediaMetadata,
+        selection: ProviderSelection,
+        publishState: Boolean = false,
+    ): RemoteLyricsResult? =
+        fetchLocks.withLock(mediaMetadata.id) {
+            val existing = database.lyrics(mediaMetadata.id).first()
+            if (!canAutomaticallyRefreshLyrics(existing) ||
+                ProviderSelection.snapshot(context, lyricsProviders).signature != selection.signature) {
+                return@withLock null
+            }
+            // Check source preference at admission, after queue/lock waits, before publishing a
+            // lookup or reaching any provider. A usable chosen sidecar needs no background update.
+            if (hasPreferredUsableLocalLyrics(mediaMetadata)) return@withLock null
+            val request: suspend () -> RemoteLyricsResult? = {
+                val result = getRemoteLyrics(mediaMetadata, LyricsFetchRole.PREFETCH, selection)
+                if (hasPreferredUsableLocalLyrics(mediaMetadata)) null else {
+                    persistLyricsResult(database, mediaMetadata.id, result, selection.signature,
+                        System.currentTimeMillis(), existing, preserveIdenticalPayload = true)
+                    result
+                }
+            }
+            // Only observe an admitted, custodially eligible lookup. Cooldown and FIFO waiting
+            // never publish a loading state; bulk/download synchronization retains its own UI.
+            if (!publishState) return@withLock request()
+            var result: RemoteLyricsResult? = null
+            fetchCoordinator.fetch(mediaMetadata.id, LyricsLookupOrigin.AUTOMATIC) { request().also { result = it } }
+            result
+        }
+
+    private fun refreshKey(mediaMetadata: MediaMetadata, signature: String) = AutomaticLyricsRefresh.Key(
+        mediaMetadata.id, mediaMetadata.title, mediaMetadata.artists.joinToString { it.name },
+        mediaMetadata.duration, signature, mediaMetadata.album?.title,
+        mediaMetadata.isLocal, mediaMetadata.localPath,
+    )
 
     /**
      * Read the lyric parsing preferences (trim / multiline) shared by all resolution paths
@@ -184,7 +269,7 @@ class LyricsHelper @Inject constructor(
         return LrcUtils.LrcParserOptions(trim, multiline, "Unable to parse lyrics")
     }
 
-    suspend fun isLocalPreferred(): Boolean = context.dataStore.get(LyricSourcePrefKey, true)
+    suspend fun isLocalPreferred(mediaId: String): Boolean = localPreference(mediaId).first()
 
     /**
      * Run a single provider lookup behind the isolation boundary for the parallel fetch path. A
@@ -358,16 +443,12 @@ class LyricsHelper @Inject constructor(
     fun getLocalLyrics(
         mediaMetadata: MediaMetadata,
         parserOptions: LrcUtils.LrcParserOptions
-    ): SemanticLyrics? {
-        if (LocalLyricsProvider.isEnabled(context) && mediaMetadata.localPath != null) {
-            return LocalLyricsProvider.getLyricsNew(
-                mediaMetadata.localPath,
-                parserOptions
-            )
-        }
+    ): SemanticLyrics? = getLocalDocument(mediaMetadata, parserOptions)?.parsed
 
-        return null
-    }
+    internal fun getLocalDocument(mediaMetadata: MediaMetadata, parserOptions: LrcUtils.LrcParserOptions): LrcUtils.LocalLyricDocument? =
+        mediaMetadata.localPath?.takeIf { LocalLyricsProvider.isEnabled(context) }?.let {
+            LrcUtils.loadLocalLyricsDocument(java.io.File(it), null, parserOptions)
+        }
 
     suspend fun getAllLyrics(
         mediaId: String,
@@ -375,18 +456,18 @@ class LyricsHelper @Inject constructor(
         songArtists: String,
         duration: Int,
         callback: (LyricsResult) -> Unit,
-    ): Boolean {
+    ): ManualLyricsSearchOutcome {
         val selection = ProviderSelection.snapshot(context, lyricsProviders)
         val cacheKey = manualLyricsCacheKey(mediaId, songTitle, songArtists, duration, selection.signature)
         cache.get(cacheKey)?.let { results ->
             results.forEach {
                 callback(it)
             }
-            return true
+            return ManualLyricsSearchOutcome(results)
         }
-        val results = searchManualLyrics(selection.providers, mediaId, songTitle, songArtists, duration, callback, ::reportException)
-        results?.takeIf { it.isNotEmpty() }?.let { cache.put(cacheKey, it) }
-        return results != null
+        val outcome = searchManualLyrics(selection.providers, mediaId, songTitle, songArtists, duration, callback, ::reportException)
+        if (outcome.failureKinds.isEmpty() && outcome.results.isNotEmpty()) cache.put(cacheKey, outcome.results)
+        return outcome
     }
 
     companion object {
@@ -412,9 +493,9 @@ internal suspend fun searchManualLyrics(
     duration: Int,
     callback: (LyricsResult) -> Unit,
     onFailure: (Exception) -> Unit,
-): List<LyricsResult>? {
+): ManualLyricsSearchOutcome {
     val results = mutableListOf<LyricsResult>()
-    var failed = false
+    val failures = mutableSetOf<LyricsFailureKind>()
     providers.forEach { provider ->
         try {
             provider.getAllLyrics(mediaId, songTitle, songArtists, duration) { lyrics ->
@@ -425,11 +506,11 @@ internal suspend fun searchManualLyrics(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            failed = true
+            failures += classifyLyricsFailure(e)
             onFailure(e)
         }
     }
-    return if (failed) null else results
+    return ManualLyricsSearchOutcome(results.toList(), failures.toSet())
 }
 
 internal data class ManualLyricsCacheKey(
@@ -454,6 +535,28 @@ internal const val PREFERRED_FAILURE_RETRY_MS = 15L * 60 * 1000
 private const val RATE_LIMIT_RETRY_MS = 60L * 60 * 1000
 private const val PREFERRED_FAILURE_MARKER = "|preferred-failure="
 
+internal suspend fun persistLyricsResult(
+    database: MusicDatabase,
+    id: String,
+    result: RemoteLyricsResult,
+    signature: String,
+    now: Long,
+    expectedExisting: LyricsEntity?,
+    preserveIdenticalPayload: Boolean = false,
+): LyricsEntity? = withContext(Dispatchers.IO) {
+    database.withTransferTransaction {
+        val current = lyrics(id).first()
+        if (current != expectedExisting) return@withTransferTransaction null
+        if (preserveIdenticalPayload && current != null && current.lyrics != LYRICS_NOT_FOUND &&
+            (result !is RemoteLyricsResult.Found || result.raw == current.lyrics)) {
+            return@withTransferTransaction null
+        }
+        val entity = lyricsEntityForResult(id, result, signature, now, current)
+        if (entity != null) upsert(entity)
+        entity
+    }
+}
+
 private fun preferredFailureIn(storedSignature: String?): LyricsFailureKind? {
     val suffix = storedSignature?.substringAfterLast(PREFERRED_FAILURE_MARKER, missingDelimiterValue = "")
     return LyricsFailureKind.values().firstOrNull { it.name == suffix }
@@ -467,7 +570,8 @@ internal fun lyricsEntityForResult(
     now: Long,
     existing: LyricsEntity? = null,
 ): LyricsEntity? = when (result) {
-    is RemoteLyricsResult.Found -> LyricsEntity(
+    is RemoteLyricsResult.Found -> if (existing?.lyrics == result.raw &&
+        preferredFailureIn(existing.providerSignature) == null && result.preferredFailure == null) null else LyricsEntity(
         id = id,
         lyrics = result.raw,
         provider = result.provider,
@@ -479,6 +583,8 @@ internal fun lyricsEntityForResult(
     RemoteLyricsResult.DefinitiveNotFound ->
         if (existing != null && existing.lyrics != LYRICS_NOT_FOUND && preferredFailureIn(existing.providerSignature) != null) {
             existing.copy(lastCheckedAt = now, providerSignature = signature)
+        } else if (existing != null && existing.lyrics != LYRICS_NOT_FOUND) {
+            null
         } else {
             LyricsEntity(id, LYRICS_NOT_FOUND, lastCheckedAt = now, providerSignature = signature)
         }

@@ -68,41 +68,47 @@ fun SwipeToQueueBox(
     item: MediaItem,
     swipeEnabled: Boolean,
     snackbarHostState: SnackbarHostState? = null,
+    canQueue: () -> Boolean = { true },
+    confirmQueue: ((() -> Unit) -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val resources = LocalResources.current
     val coroutineScope = rememberCoroutineScope()
     val playerConnection = LocalPlayerConnection.current
 
+    fun enqueueWhenReady(action: () -> Unit) {
+        if (canQueue()) {
+            if (confirmQueue == null) action() else confirmQueue(action)
+        }
+    }
+
     SwipeActionBox(
         firstAction = Pair(Icons.AutoMirrored.Rounded.PlaylistPlay, {
-            playerConnection?.enqueueNext(item)
-            coroutineScope.launch {
-                snackbarHostState?.showSnackbar(
-                    message = resources.getString(
-                        R.string.song_added_to_queue,
-                        item.mediaMetadata.title
-                    ),
-                    withDismissAction = true,
-                    duration = SnackbarDuration.Short
-                )
+            enqueueWhenReady {
+                playerConnection?.enqueueNext(item)
+                coroutineScope.launch {
+                    snackbarHostState?.showSnackbar(
+                        message = resources.getString(R.string.song_added_to_queue, item.mediaMetadata.title),
+                        withDismissAction = true,
+                        duration = SnackbarDuration.Short
+                    )
+                }
             }
         }),
         secondAction = Pair(Icons.AutoMirrored.Rounded.PlaylistAdd, {
-            playerConnection?.enqueueEnd(item)
-            coroutineScope.launch {
-                val job = launch {
-                    snackbarHostState?.showSnackbar(
-                        message = resources.getString(
-                            R.string.song_added_to_queue_end,
-                            item.mediaMetadata.title
-                        ),
-                        withDismissAction = true,
-                        duration = SnackbarDuration.Indefinite
-                    )
+            enqueueWhenReady {
+                playerConnection?.enqueueEnd(item)
+                coroutineScope.launch {
+                    val job = launch {
+                        snackbarHostState?.showSnackbar(
+                            message = resources.getString(R.string.song_added_to_queue_end, item.mediaMetadata.title),
+                            withDismissAction = true,
+                            duration = SnackbarDuration.Indefinite
+                        )
+                    }
+                    delay(SNACKBAR_VERY_SHORT)
+                    job.cancel()
                 }
-                delay(SNACKBAR_VERY_SHORT)
-                job.cancel()
             }
         }),
         enabled = swipeEnabled,

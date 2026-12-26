@@ -233,6 +233,57 @@ class PartialTagLibSyncTest {
         assertEquals(emptyList<SongAlbumMap>(), database.songAlbumMaps(file.name))
     }
 
+    @Test
+    fun newlyScannedTracksShareExactLocalArtistWithoutMergingRemoteOrSubstringNames() = runBlocking {
+        val a = localFile("same-artist-a.flac")
+        val b = localFile("same-artist-b.flac")
+        val longer = ArtistEntity("LAlong", "Own Alpha Ensemble", isLocal = true, lastUpdateTime = LocalDateTime.of(2026, 1, 1, 0, 0))
+        val remote = ArtistEntity("UCownRemote", "Own Alpha", isLocal = false, lastUpdateTime = LocalDateTime.of(2026, 1, 1, 0, 0))
+        database.insert(longer)
+        database.insert(remote)
+        fun scanned(file: File, id: String) = SongTempData(Song(
+            SongEntity(file.name, file.name, duration = 9, isLocal = true,
+                inLibrary = LocalDateTime.of(2026, 1, 1, 0, 0), localPath = file.absolutePath),
+            artists = listOf(ArtistEntity(id, "Own Alpha", isLocal = true))), null)
+        scanner.syncDB(database, arrayListOf(scanned(a, "LAephemeralA"), scanned(b, "LAephemeralB")),
+            ScannerMatchCriteria.LEVEL_2, false, true, refreshExisting = true, noDisable = true)
+        val refs = database.allLocalDbSongs().map { it.artists.single() }
+        assertEquals("Same own tag should not create a second artist identity", 1, refs.map { it.id }.distinct().size)
+        val selected = refs.first()
+        assertEquals("Own Alpha", selected.name)
+        assertEquals(true, selected.isLocal)
+        assertEquals(false, selected.id in setOf(longer.id, remote.id))
+        assertEquals(longer, database.artistById(longer.id))
+        assertEquals(remote, database.artistById(remote.id))
+    }
+
+    @Test
+    fun rescanRetainsEachEstablishedIdenticalArtistAndDoesNotUseSubstringAsIdentity() = runBlocking {
+        val a = localFile("own-a.flac")
+        val b = localFile("own-b.flac")
+        val c = localFile("own-c.flac")
+        seed(a, b, c)
+        val saved = LocalDateTime.of(2026, 1, 1, 0, 0)
+        val first = ArtistEntity("LAfirst", "Own Shared", isLocal = true, bookmarkedAt = saved, lastUpdateTime = saved)
+        val second = ArtistEntity("LAsecond", "Own Shared", isLocal = true, bookmarkedAt = saved.plusDays(1), lastUpdateTime = saved)
+        val longer = ArtistEntity("LAlong", "Own Alpha Ensemble", isLocal = true, lastUpdateTime = LocalDateTime.of(2026, 1, 1, 0, 0))
+        listOf(first, second, longer).forEach(database::insert)
+        listOf(a to first, b to second, c to longer).forEach { (f, artist) -> database.insert(SongArtistMap(f.name, artist.id, 0)) }
+        val before = database.allLocalDbSongs().associateBy { it.id }
+        fun fresh(file: File, name: String) = SongTempData(before.getValue(file.name).copy(
+            artists = listOf(ArtistEntity("LAnew-${file.name}", name, isLocal = true))), null)
+        scanner.syncDB(database, arrayListOf(fresh(a, first.name), fresh(b, second.name), fresh(c, "Own Alpha")),
+            ScannerMatchCriteria.LEVEL_2, false, true, refreshExisting = true, noDisable = true)
+        val after = database.allLocalDbSongs().associateBy { it.id }
+        assertEquals(first.id, after.getValue(a.name).artists.single().id)
+        assertEquals("Existing exact mapped artist must retain its own identity", second.id, after.getValue(b.name).artists.single().id)
+        assertEquals("Own Alpha", after.getValue(c.name).artists.single().name)
+        assertEquals(false, after.getValue(c.name).artists.single().id == longer.id)
+        assertEquals(first, database.artistById(first.id))
+        assertEquals(second, database.artistById(second.id))
+        assertEquals(longer, database.artistById(longer.id))
+    }
+
     private fun seed(vararg files: File) {
         files.forEach { file ->
             database.insert(

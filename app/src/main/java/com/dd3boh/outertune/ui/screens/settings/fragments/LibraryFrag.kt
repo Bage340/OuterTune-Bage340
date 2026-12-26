@@ -1,5 +1,6 @@
 package com.dd3boh.outertune.ui.screens.settings.fragments
 
+import android.os.SystemClock
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -14,25 +15,36 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.datastore.preferences.core.edit
+import com.dd3boh.outertune.BuildConfig
 import com.dd3boh.outertune.LocalDatabase
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.InnerTubeCookieKey
 import com.dd3boh.outertune.constants.PauseListenHistoryKey
 import com.dd3boh.outertune.constants.PauseRemoteListenHistoryKey
 import com.dd3boh.outertune.constants.PauseSearchHistoryKey
+import com.dd3boh.outertune.playback.listeningHistoryPrivacyFence
 import com.dd3boh.outertune.ui.component.PreferenceEntry
 import com.dd3boh.outertune.ui.component.SwitchPreference
 import com.dd3boh.outertune.ui.dialog.DefaultDialog
+import com.dd3boh.outertune.utils.dataStore
 import com.dd3boh.outertune.utils.rememberPreference
 import com.zionhuang.innertube.utils.parseCookieString
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun ColumnScope.ListenHistoryFrag() {
     val database = LocalDatabase.current
+    val context = LocalContext.current
 
     val (pauseListenHistory, onPauseListenHistoryChange) = rememberPreference(
         key = PauseListenHistoryKey,
@@ -48,15 +60,53 @@ fun ColumnScope.ListenHistoryFrag() {
         "SAPISID" in parseCookieString(innerTubeCookie)
     }
 
-    var showClearListenHistoryDialog by remember {
-        mutableStateOf(false)
-    }
+    var showClearListenHistoryDialog by remember { mutableStateOf(false) }
+    var clearingHistory by remember { mutableStateOf(false) }
+    var clearHistoryFailed by remember { mutableStateOf(false) }
+    var changingPause by remember { mutableStateOf(false) }
+    var changePauseFailed by remember { mutableStateOf(false) }
+    val historyScope = rememberCoroutineScope()
 
     SwitchPreference(
         title = { Text(stringResource(R.string.pause_listen_history)) },
         icon = { Icon(Icons.Rounded.History, null) },
         checked = pauseListenHistory,
-        onCheckedChange = onPauseListenHistoryChange
+        isEnabled = !changingPause,
+        onCheckedChange = { paused ->
+            if (!changingPause && paused != pauseListenHistory) {
+                listeningHistoryPrivacyFence.invalidateAt(SystemClock.elapsedRealtime())
+                if (!BuildConfig.LISTENING_COMMITTED_PREFIX) {
+                    onPauseListenHistoryChange(paused)
+                } else {
+                    // Fence in the caller, before the next asynchronously delivered sample.
+                    val change = database.beginListeningPrivacyChange()
+                    changePauseFailed = change == null
+                    if (change != null) {
+                        changingPause = true
+                        historyScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                            val saved = withContext(NonCancellable) {
+                                if (!change.revoked.await()) return@withContext false
+                                try {
+                                    context.dataStore.edit { it[PauseListenHistoryKey] = paused }
+                                    database.confirmListeningPrivacyChange(change)
+                                    true
+                                } catch (_: Exception) {
+                                    // Keep admission closed; the persisted switch cannot be reported as changed.
+                                    false
+                                }
+                            }
+                            changingPause = false
+                            changePauseFailed = !saved
+                        }
+                    }
+                }
+            }
+        },
+    )
+    if (changePauseFailed) Text(
+        text = stringResource(R.string.error_unknown),
+        color = MaterialTheme.colorScheme.error,
+        modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
     )
     SwitchPreference(
         title = { Text(stringResource(R.string.pause_remote_listen_history)) },
@@ -68,7 +118,10 @@ fun ColumnScope.ListenHistoryFrag() {
     PreferenceEntry(
         title = { Text(stringResource(R.string.clear_listen_history)) },
         icon = { Icon(Icons.Rounded.ClearAll, null) },
-        onClick = { showClearListenHistoryDialog = true }
+        onClick = {
+            clearHistoryFailed = false
+            showClearListenHistoryDialog = true
+        }
     )
 
     /**
@@ -78,26 +131,41 @@ fun ColumnScope.ListenHistoryFrag() {
      */
     if (showClearListenHistoryDialog) {
         DefaultDialog(
-            onDismiss = { showClearListenHistoryDialog = false },
+            onDismiss = { if (!clearingHistory) showClearListenHistoryDialog = false },
             content = {
                 Text(
                     text = stringResource(R.string.clear_listen_history_confirm),
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.padding(horizontal = 18.dp)
                 )
+                if (clearHistoryFailed) Text(
+                    text = stringResource(R.string.error_unknown),
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+                )
             },
             buttons = {
                 TextButton(
+                    enabled = !clearingHistory,
                     onClick = { showClearListenHistoryDialog = false }
                 ) {
                     Text(text = stringResource(android.R.string.cancel))
                 }
 
                 TextButton(
+                    enabled = !clearingHistory,
                     onClick = {
-                        showClearListenHistoryDialog = false
-                        database.query {
-                            clearListenHistory()
+                        clearHistoryFailed = false
+                        clearingHistory = true
+                        // A still-active Media3 occurrence can finish after the Clear and
+                        // see the new Room generation. Exclude its pre-Clear total as well.
+                        listeningHistoryPrivacyFence.invalidateAt(SystemClock.elapsedRealtime())
+                        val receipt = database.clearListeningHistoryInOrder()
+                        historyScope.launch {
+                            val cleared = receipt.await()
+                            clearingHistory = false
+                            clearHistoryFailed = !cleared
+                            if (cleared) showClearListenHistoryDialog = false
                         }
                     }
                 ) {

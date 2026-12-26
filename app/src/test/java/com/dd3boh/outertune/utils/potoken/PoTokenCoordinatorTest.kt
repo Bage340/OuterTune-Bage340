@@ -192,11 +192,11 @@ class PoTokenCoordinatorTest {
         val initialized = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
         val backend = Backend(initialize = { initialized.complete(Unit); release.await() })
-        val coordinator = PoTokenCoordinator(150) { backend }
+        val coordinator = PoTokenCoordinator { backend }
         val owner = async(start = CoroutineStart.UNDISPATCHED) { coordinator.get("owner", "session") }
         initialized.await()
         // A caller's shorter parent deadline must only cancel its own mutex waiter.
-        val waiter = async { kotlinx.coroutines.withTimeoutOrNull(30) { coordinator.get("waiter", "session") } }
+        val waiter = async(start = CoroutineStart.UNDISPATCHED) { kotlinx.coroutines.withTimeoutOrNull(30) { coordinator.get("waiter", "session") } }
         assertNull(waiter.await())
         assertEquals(0, backend.closes)
         release.complete(Unit)

@@ -284,6 +284,12 @@
     <string name="playlist_library_empty">В този плейлист няма песни за добавяне.</string>
     <string name="playlist_library_failed">Песните от плейлиста не можаха да бъдат добавени в библиотеката.</string>
     <string name="playlist_library_in_progress">Песните от плейлиста се добавят в библиотеката…</string>
+    <string name="playlist_add_progress">Добавени са %1$d от %2$d песни</string>
+    <string name="playlist_add_preparing">Подготовка на песните…</string>
+    <string name="playlist_add_reconciling">Проверка на промените в плейлиста…</string>
+    <string name="playlist_add_failed">Добавянето е спряно. Потвърдените песни са запазени; проверете плейлиста, преди да опитате отново.</string>
+    <string name="playlist_add_reconciliation_failed">Плейлистът не може да бъде проверен. Синхронизирайте го, преди да добавяте отново.</string>
+    <string name="playlist_add_busy">Този плейлист вече се обновява.</string>
     <string name="download_parallelism_title">Паралелно изтегляне</string>
     <string name="download_parallelism_description">Изтегляйте до 3 песни едновременно. Повече песни може да увеличат мрежовите грешки.</string>
     <string name="download_shared_directory_warning">Използвайте различни папки за изтегляне за стабилната и предварителната версия, за да избегнете записването на файлове от двете приложения в една и съща папка.</string>
@@ -298,4 +304,18 @@
     <string name="transfer_exported">Експортирането завърши</string>
     <string name="transfer_imported">Импортирани са %1$d нови песни и %2$d записа в плейлисти</string>
     <string name="transfer_failed">Трансферът е неуспешен</string>
+    <string name="playback_witness_title">Проверка на аудиопотока</string>
+    <string name="playback_witness_start">Започване на проверката</string>
+    <string name="playback_witness_stop">Спиране на проверката</string>
+    <string name="playback_witness_waiting">Изчакване на нови аудиоданни…</string>
+    <string name="playback_witness_no_proof">Няма потвърдени аудиобайтове от мрежата</string>
+    <string name="playback_witness_bytes">Потвърдено аудио от мрежата: %1$d байта</string>
+    <string name="download_cache_check">Проверка на кеша за изтегляне</string>
+    <string name="download_cache_checking">Четене на локалния кеш…</string>
+    <string name="download_cache_complete">Пълно покритие в кеша</string>
+    <string name="download_cache_partial">Частично покритие в кеша</string>
+    <string name="download_cache_unstable">Кешът за изтегляне се промени по време на проверката</string>
+    <string name="download_cache_unknown">Кешът за изтегляне не можа да бъде проверен</string>
+    <string name="download_cache_limit">Кешът за изтегляне надхвърля лимита за проверка</string>
+    <string name="download_cache_witness">%1$d от %2$d байта в %3$d диапазона\nSHA-256: %4$s</string>
 </resources>

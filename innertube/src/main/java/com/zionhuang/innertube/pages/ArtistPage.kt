@@ -4,17 +4,20 @@ import com.zionhuang.innertube.models.Album
 import com.zionhuang.innertube.models.AlbumItem
 import com.zionhuang.innertube.models.Artist
 import com.zionhuang.innertube.models.ArtistItem
+import com.zionhuang.innertube.models.BrowseEndpoint.BrowseEndpointContextSupportedConfigs.BrowseEndpointContextMusicConfig.Companion.MUSIC_PAGE_TYPE_LIBRARY_ARTIST
 import com.zionhuang.innertube.models.BrowseEndpoint
 import com.zionhuang.innertube.models.MusicCarouselShelfRenderer
 import com.zionhuang.innertube.models.MusicResponsiveListItemRenderer
 import com.zionhuang.innertube.models.MusicShelfRenderer
 import com.zionhuang.innertube.models.MusicTwoRowItemRenderer
 import com.zionhuang.innertube.models.PlaylistItem
+import com.zionhuang.innertube.models.Run
 import com.zionhuang.innertube.models.SectionListRenderer
 import com.zionhuang.innertube.models.SongItem
 import com.zionhuang.innertube.models.YTItem
 import com.zionhuang.innertube.models.getItems
 import com.zionhuang.innertube.models.oddElements
+import com.zionhuang.innertube.models.splitBySeparator
 
 data class ArtistSection(
     val title: String,
@@ -28,6 +31,21 @@ data class ArtistPage(
     val description: String?,
 ) {
     companion object {
+        internal fun extractArtistCredits(runs: List<Run>, fallback: List<Run>?): List<Artist>? {
+            val linked = runs.filter { run ->
+                val endpoint = run.navigationEndpoint?.browseEndpoint
+                endpoint?.isArtistEndpoint == true ||
+                    endpoint?.browseEndpointContextSupportedConfigs?.browseEndpointContextMusicConfig?.pageType == MUSIC_PAGE_TYPE_LIBRARY_ARTIST
+            }
+            val credits = linked.ifEmpty {
+                fallback?.splitBySeparator()?.firstOrNull()?.oddElements()?.filter { run ->
+                    run.navigationEndpoint?.browseEndpoint?.browseEndpointContextSupportedConfigs
+                        ?.browseEndpointContextMusicConfig?.pageType == null
+                } ?: return null
+            }
+            return credits.map { Artist(name = it.text, id = it.navigationEndpoint?.browseEndpoint?.browseId) }
+        }
+
         fun fromSectionListRendererContent(content: SectionListRenderer.Content): ArtistSection? {
             return when {
                 content.musicShelfRenderer != null -> fromMusicShelfRenderer(content.musicShelfRenderer)
@@ -64,12 +82,10 @@ data class ArtistPage(
                 title = renderer.flexColumns.firstOrNull()
                     ?.musicResponsiveListItemFlexColumnRenderer?.text?.runs?.firstOrNull()
                     ?.text ?: return null,
-                artists = PageHelper.extractRuns(renderer.flexColumns, "MUSIC_PAGE_TYPE_ARTIST").ifEmpty { renderer.flexColumns.getOrNull(1)?.musicResponsiveListItemFlexColumnRenderer?.text?.runs }?.oddElements()?.map {
-                    Artist(
-                        name = it.text,
-                        id = it.navigationEndpoint?.browseEndpoint?.browseId
-                    )
-                } ?: return null,
+                artists = extractArtistCredits(
+                    renderer.flexColumns.flatMap { it.musicResponsiveListItemFlexColumnRenderer.text?.runs.orEmpty() },
+                    renderer.flexColumns.getOrNull(1)?.musicResponsiveListItemFlexColumnRenderer?.text?.runs,
+                ) ?: return null,
                 album = PageHelper.extractRuns(renderer.flexColumns, "MUSIC_PAGE_TYPE_ALBUM").ifEmpty { renderer.flexColumns.getOrNull(3)?.musicResponsiveListItemFlexColumnRenderer?.text?.runs }?.firstOrNull()?.let {
                     Album(
                         name = it.text,
@@ -92,12 +108,7 @@ data class ArtistPage(
                     SongItem(
                         id = renderer.navigationEndpoint.watchEndpoint?.videoId ?: return null,
                         title = renderer.title.runs?.firstOrNull()?.text ?: return null,
-                        artists = listOfNotNull(renderer.subtitle?.runs?.firstOrNull()?.let {
-                            Artist(
-                                name = it.text,
-                                id = it.navigationEndpoint?.browseEndpoint?.browseId
-                            )
-                        }),
+                        artists = extractArtistCredits(renderer.subtitle?.runs.orEmpty(), renderer.subtitle?.runs).orEmpty(),
                         album = null,
                         duration = null,
                         thumbnail = renderer.thumbnailRenderer.musicThumbnailRenderer?.getThumbnailUrl() ?: return null,

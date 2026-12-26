@@ -5,4 +5,5 @@ import com.zionhuang.innertube.models.YTItem
 data class ArtistItemsContinuationPage(
     val items: List<YTItem>,
     val continuation: String?,
+    val snapshotComplete: Boolean = false,
 )

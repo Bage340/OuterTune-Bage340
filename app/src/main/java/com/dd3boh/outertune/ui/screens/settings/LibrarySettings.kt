@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.FlatSubfoldersKey
@@ -38,14 +39,17 @@ import com.dd3boh.outertune.ui.component.PreferenceGroupTitle
 import com.dd3boh.outertune.ui.component.SwitchPreference
 import com.dd3boh.outertune.ui.component.button.IconButton
 import com.dd3boh.outertune.ui.screens.settings.fragments.LocalizationFrag
+import com.dd3boh.outertune.ui.screens.settings.fragments.DuplicateReviewCard
 import com.dd3boh.outertune.ui.utils.backToMain
 import com.dd3boh.outertune.utils.rememberPreference
+import com.dd3boh.outertune.viewmodels.DuplicateReviewViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibrarySettings(
     navController: NavController,
     scrollBehavior: TopAppBarScrollBehavior,
+    duplicateReview: DuplicateReviewViewModel = hiltViewModel(),
 ) {
     val (showLikedAndDownloadedPlaylist, onShowLikedAndDownloadedPlaylistChange) = rememberPreference(
         key = ShowLikedAndDownloadedPlaylist,
@@ -89,6 +93,8 @@ fun LibrarySettings(
                 onCheckedChange = onFlatSubfoldersChange
             )
         }
+        Spacer(Modifier.height(16.dp))
+        DuplicateReviewCard(duplicateReview)
         Spacer(Modifier.height(96.dp))
     }
 

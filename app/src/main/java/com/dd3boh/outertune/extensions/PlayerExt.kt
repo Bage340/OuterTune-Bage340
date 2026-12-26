@@ -12,11 +12,22 @@ import com.dd3boh.outertune.models.MediaMetadata
 import java.util.ArrayDeque
 
 fun Player.togglePlayPause() {
-    if (!playWhenReady && playbackState == Player.STATE_IDLE) {
+    if (playbackState == Player.STATE_IDLE) {
         prepare()
+        playWhenReady = true
+    } else if (playbackState == Player.STATE_ENDED) {
+        val index = currentMediaItemIndex
+        if (index !in 0 until mediaItemCount) return
+        // Replay the displayed occurrence, including repeats of the same media ID.
+        seekTo(index, 0L)
+        playWhenReady = true
+    } else {
+        playWhenReady = !playWhenReady
     }
-    playWhenReady = !playWhenReady
 }
+
+internal fun shouldShowPauseButton(playbackState: Int, playWhenReady: Boolean): Boolean =
+    playWhenReady && (playbackState == Player.STATE_BUFFERING || playbackState == Player.STATE_READY)
 
 fun Player.toggleRepeatMode() {
     repeatMode = when (repeatMode) {

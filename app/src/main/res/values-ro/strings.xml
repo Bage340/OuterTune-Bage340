@@ -293,6 +293,12 @@
     <string name="playlist_library_empty">Această listă nu are melodii de adăugat.</string>
     <string name="playlist_library_failed">Melodiile din listă nu au putut fi adăugate în bibliotecă.</string>
     <string name="playlist_library_in_progress">Se adaugă melodiile din listă în bibliotecă…</string>
+    <string name="playlist_add_progress">S-au adăugat %1$d din %2$d melodii</string>
+    <string name="playlist_add_preparing">Se pregătesc melodiile…</string>
+    <string name="playlist_add_reconciling">Se verifică modificările listei de redare…</string>
+    <string name="playlist_add_failed">Adăugarea s-a oprit. Melodiile confirmate au fost păstrate; verificați lista înainte de a încerca din nou.</string>
+    <string name="playlist_add_reconciliation_failed">Lista de redare nu a putut fi verificată. Sincronizați-o înainte de a adăuga din nou melodii.</string>
+    <string name="playlist_add_busy">Această listă de redare este deja în curs de actualizare.</string>
     <string name="download_parallelism_title">Descărcări simultane</string>
     <string name="download_parallelism_description">Descarcă până la 3 melodii simultan. Mai multe descărcări pot crește numărul erorilor de rețea.</string>
     <string name="download_shared_directory_warning">Folosește dosare de descărcare diferite pentru versiunile Stable și Preview, ca aplicațiile să nu scrie în aceleași fișiere.</string>
@@ -307,4 +313,18 @@
     <string name="transfer_exported">Export finalizat</string>
     <string name="transfer_imported">S-au importat %1$d piese noi și %2$d intrări în listele de redare</string>
     <string name="transfer_failed">Transferul a eșuat</string>
+    <string name="playback_witness_title">Verificarea fluxului audio</string>
+    <string name="playback_witness_start">Începe verificarea</string>
+    <string name="playback_witness_stop">Oprește verificarea</string>
+    <string name="playback_witness_waiting">Se așteaptă date audio noi…</string>
+    <string name="playback_witness_no_proof">Nu s-au confirmat octeți audio din rețea</string>
+    <string name="playback_witness_bytes">Audio confirmat din rețea: %1$d octeți</string>
+    <string name="download_cache_check">Verifică memoria cache a descărcării</string>
+    <string name="download_cache_checking">Se citește memoria cache locală…</string>
+    <string name="download_cache_complete">Acoperire completă în memoria cache</string>
+    <string name="download_cache_partial">Acoperire parțială în memoria cache</string>
+    <string name="download_cache_unstable">Memoria cache a descărcării s-a schimbat în timpul verificării</string>
+    <string name="download_cache_unknown">Memoria cache a descărcării nu a putut fi verificată</string>
+    <string name="download_cache_limit">Memoria cache a descărcării depășește limita de verificare</string>
+    <string name="download_cache_witness">%1$d din %2$d octeți în %3$d intervale\nSHA-256: %4$s</string>
 </resources>

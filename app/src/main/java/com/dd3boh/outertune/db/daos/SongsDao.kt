@@ -15,6 +15,7 @@ import com.dd3boh.outertune.db.entities.SongEntity
 import com.dd3boh.outertune.db.entities.PlaylistSong
 import com.dd3boh.outertune.extensions.reversed
 import com.dd3boh.outertune.utils.fixFilePath
+import com.dd3boh.outertune.utils.literalLikePattern
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -24,6 +25,28 @@ import java.time.ZoneOffset
 
 @Dao
 interface SongsDao {
+
+    data class DuplicateReviewSong(
+        val id: String,
+        val title: String,
+        val duration: Int,
+        val isLocal: Boolean,
+        val localPath: String?,
+    )
+
+    data class DuplicateReviewCredit(val songId: String, val artistId: String, val name: String)
+
+    @Query("""SELECT song.id, song.title, song.duration, song.isLocal, song.localPath FROM song
+        WHERE song.inLibrary IS NOT NULL OR song.liked = 1 OR song.dateDownload IS NOT NULL OR song.isLocal = 1
+        OR EXISTS (SELECT 1 FROM playlist_song_map JOIN playlist ON playlist.id = playlist_song_map.playlistId
+            WHERE playlist_song_map.songId = song.id AND playlist.bookmarkedAt IS NOT NULL)
+        ORDER BY song.id LIMIT :limit""")
+    fun duplicateReviewSongs(limit: Int): List<DuplicateReviewSong>
+
+    @Query("""SELECT song_artist_map.songId, artist.id AS artistId, artist.name FROM song_artist_map
+        JOIN artist ON artist.id = song_artist_map.artistId WHERE song_artist_map.songId IN (:songIds)
+        ORDER BY song_artist_map.songId, song_artist_map.position, song_artist_map.artistId LIMIT :limit""")
+    fun duplicateReviewCredits(songIds: List<String>, limit: Int): List<DuplicateReviewCredit>
 
     data class TransferArtistName(val songId: String, val name: String)
 
@@ -62,28 +85,37 @@ interface SongsDao {
     fun searchSongs(query: String, previewSize: Int = Int.MAX_VALUE): Flow<List<Song>>
 
     @Transaction
+    @Query("SELECT * FROM song WHERE title LIKE :literalPattern ESCAPE '\\' AND (inLibrary IS NOT NULL OR dateDownload IS NOT NULL) LIMIT :previewSize")
+    fun searchLibrarySongs(literalPattern: String, previewSize: Int = Int.MAX_VALUE): Flow<List<Song>>
+
+    @Transaction
     @Query("SELECT * FROM song WHERE title LIKE '%' || :query || '%' LIMIT :previewSize")
     fun searchSongsInDb(query: String, previewSize: Int = Int.MAX_VALUE): Flow<List<Song>>
 
     @Transaction
-    @Query("SELECT * FROM song WHERE title LIKE '%' || :query || '%' AND isLocal = 1 LIMIT :previewSize")
-    fun searchSongsAllLocal(query: String, previewSize: Int = Int.MAX_VALUE): Flow<List<Song>>
+    @Query("SELECT * FROM song WHERE title LIKE :pattern ESCAPE '\\' AND isLocal = 1 AND inLibrary IS NOT NULL LIMIT :previewSize")
+    fun _searchSongsAllLocal(pattern: String, previewSize: Int): Flow<List<Song>>
+
+    fun searchSongsAllLocal(query: String, previewSize: Int = Int.MAX_VALUE): Flow<List<Song>> =
+        _searchSongsAllLocal(literalLikePattern(query), previewSize)
 
 
     /**
      * Does not include unavailable songs
      */
     fun searchSongsAllLocalInDir(dir: String, query: String, previewSize: Int = Int.MAX_VALUE): Flow<List<Song>> {
-        return _searchSongsAllLocalInDir(fixFilePath(dir), query, previewSize)
+        return _searchSongsAllLocalInDir(fixFilePath(dir), literalLikePattern(query), previewSize)
     }
 
     @Transaction
     @Query("""
         SELECT * FROM song 
-        WHERE isLocal = 1 AND inLibrary IS NOT NULL AND localpath LIKE :dir || '%' AND title LIKE '%' || :query || '%'
+        WHERE isLocal = 1 AND inLibrary IS NOT NULL
+        AND substr(localpath, 1, length(:dir)) = :dir COLLATE BINARY
+        AND title LIKE :pattern ESCAPE '\'
         LIMIT :previewSize
         """)
-    fun _searchSongsAllLocalInDir(dir: String, query: String, previewSize: Int = Int.MAX_VALUE): Flow<List<Song>>
+    fun _searchSongsAllLocalInDir(dir: String, pattern: String, previewSize: Int = Int.MAX_VALUE): Flow<List<Song>>
 
     @Transaction
     @Query("""
@@ -91,7 +123,7 @@ interface SongsDao {
         FROM song
         WHERE id IN (SELECT songId
                      FROM event
-                     WHERE timestamp > :fromTimeStamp
+                     WHERE countsAsHistory = 1 AND isDurationKnown = 1 AND timestamp > :fromTimeStamp
                      GROUP BY songId
                      ORDER BY SUM(playTime) DESC
                      LIMIT :limit
@@ -184,6 +216,9 @@ interface SongsDao {
     @Query("SELECT * FROM song WHERE isLocal = 1")
     fun allLocalDbSongs(): List<Song>
 
+    @Query("SELECT count(*) FROM song WHERE isLocal = 1")
+    fun storedLocalSongCountForScanner(): Int
+
     @Transaction
     @Query("""
         SELECT * FROM song
@@ -201,11 +236,13 @@ interface SongsDao {
     @Transaction
     @Query("""
         SELECT * FROM song
-        WHERE isLocal = 1 AND inLibrary IS NOT NULL AND localpath LIKE :filter || '%' 
+        WHERE isLocal = 1 AND inLibrary IS NOT NULL
+        AND substr(localpath, 1, length(:filter)) = :filter COLLATE BINARY
         AND instr(substr(localpath, length(:filter) + 1), '/') = 0
         UNION
         SELECT * FROM song
-        WHERE isLocal = 1 AND inLibrary IS NOT NULL AND localpath LIKE :filter || '%'
+        WHERE isLocal = 1 AND inLibrary IS NOT NULL
+        AND substr(localpath, 1, length(:filter)) = :filter COLLATE BINARY
         GROUP BY rtrim(localPath, replace(localPath, '/', ''))
     """)
     fun _localSongsInDirShallow(filter: String): List<Song>
@@ -215,12 +252,15 @@ interface SongsDao {
     }
 
     @Transaction
-    @Query("SELECT * FROM song WHERE isLocal = 1 and inLibrary IS NOT NULL AND localpath LIKE :filter || '%'")
+    @Query("SELECT * FROM song WHERE isLocal = 1 AND inLibrary IS NOT NULL AND substr(localpath, 1, length(:filter)) = :filter COLLATE BINARY")
     fun _localSongsInDirDeep(filter: String): List<Song>
 
+    // Apply the same segment boundary for display counts, including raw DirectoryTree paths.
+    fun localSongCountInPath(path: String): Flow<Int> = _localSongCountInPath(fixFilePath(path))
+
     @Transaction
-    @Query("SELECT count(*) FROM song WHERE isLocal = 1 and inLibrary IS NOT NULL AND localpath LIKE :path || '%'")
-    fun localSongCountInPath(path: String): Flow<Int>
+    @Query("SELECT count(*) FROM song WHERE isLocal = 1 AND inLibrary IS NOT NULL AND substr(localpath, 1, length(:path)) = :path COLLATE BINARY")
+    fun _localSongCountInPath(path: String): Flow<Int>
 
     @Query("""
         SELECT * FROM song

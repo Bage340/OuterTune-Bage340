@@ -32,6 +32,39 @@ internal fun playbackCacheDataSourceFactory(
     }
 }
 
+/** Use one source chain for this Media3 period, including every extractor re-open/seek. */
+internal fun pinFirstPlaybackSourceFactory(
+    ordinary: DataSource.Factory,
+    boundedOnFirstOpen: (DataSpec) -> DataSource?,
+): DataSource.Factory = DataSource.Factory {
+    object : DataSource {
+        private val waitingListeners = mutableListOf<TransferListener>()
+        private var selected: DataSource? = null
+
+        override fun open(dataSpec: DataSpec): Long {
+            val source = selected ?: (boundedOnFirstOpen(dataSpec) ?: ordinary.createDataSource()).also { new ->
+                selected = new
+                waitingListeners.forEach(new::addTransferListener)
+                waitingListeners.clear()
+            }
+            return source.open(dataSpec)
+        }
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int = checkNotNull(selected).read(buffer, offset, length)
+        override fun getUri(): Uri? = selected?.uri
+        override fun getResponseHeaders(): Map<String, List<String>> = selected?.responseHeaders.orEmpty()
+
+        override fun addTransferListener(transferListener: TransferListener) {
+            val source = selected
+            if (source != null) source.addTransferListener(transferListener) else waitingListeners += transferListener
+        }
+
+        override fun close() {
+            selected?.close()
+        }
+    }
+}
+
 private class PhysicalPlaybackDataSource(
     private val physical: DataSource,
     private val cached: DataSource,

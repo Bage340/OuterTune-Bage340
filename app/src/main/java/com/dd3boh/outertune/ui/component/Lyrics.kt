@@ -11,6 +11,7 @@ package com.dd3boh.outertune.ui.component
 
 import android.annotation.SuppressLint
 import android.content.res.Configuration
+import android.os.SystemClock
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -28,13 +29,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,16 +47,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -88,9 +95,10 @@ import com.dd3boh.outertune.constants.LyricsPosition
 import com.dd3boh.outertune.constants.LyricsTextPositionKey
 import com.dd3boh.outertune.constants.ShowLyricsKey
 import com.dd3boh.outertune.constants.Speed
-import com.dd3boh.outertune.db.entities.LyricsEntity
 import com.dd3boh.outertune.db.entities.LyricsEntity.Companion.uninitializedLyric
 import com.dd3boh.outertune.lyrics.LyricsFetchStatus
+import com.dd3boh.outertune.lyrics.lyricClockPosition
+import com.dd3boh.outertune.lyrics.lyricTapPlaybackPosition
 import com.dd3boh.outertune.viewmodels.LyricsMenuViewModel
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.dd3boh.outertune.extensions.isPowerSaver
@@ -103,15 +111,12 @@ import com.dd3boh.outertune.ui.player.KeepScreenOnRequestEffect
 import com.dd3boh.outertune.ui.utils.fadingEdge
 import com.dd3boh.outertune.utils.rememberEnumPreference
 import com.dd3boh.outertune.utils.rememberPreference
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.runBlocking
-import org.akanework.gramophone.logic.utils.LrcUtils
+import kotlinx.coroutines.launch
 import org.akanework.gramophone.logic.utils.SemanticLyrics
 import org.akanework.gramophone.logic.utils.SemanticLyrics.LyricLine
-import java.io.File
 import kotlin.time.Duration.Companion.seconds
 
 @SuppressLint("UnusedBoxWithConstraintsScope")
@@ -120,6 +125,7 @@ fun Lyrics(
     sliderPositionProvider: () -> Long?,
     modifier: Modifier = Modifier,
     keepScreenOn: Boolean = true,
+    positionUpdatesEnabled: Boolean = true,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -140,88 +146,107 @@ fun Lyrics(
     val lyricsClickable by rememberPreference(LyricClickable, true)
     val lyricsFancy by rememberPreference(LyricKaraokeEnable, false)
     val lyricsUpdateSpeed by rememberEnumPreference(LyricUpdateSpeed, Speed.MEDIUM)
-    var lyricRefreshRate = lyricsUpdateSpeed.toLrcRefreshMillis()
 
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
+    val playerSeekEvent by playerConnection.seekEvents.collectAsState()
+    val renderedWindow = playerSeekEvent.window
+    val latestSliderPosition by rememberUpdatedState(sliderPositionProvider)
 
-    // NOTE: lyricsModel is the current display lyrics that is updated by playerLyrics AND/OR manually
+    // The Room-backed current display owns the visible text; editors never publish speculative text.
     val displayState by playerConnection.currentLyricsDisplay.collectAsState()
+    val trackPreference by playerConnection.currentLyricsTrackPreference.collectAsState()
+    val exactTrackPreference = trackPreference?.takeIf { it.mediaId == mediaMetadata?.id }
+    val lyricOffsetMs = exactTrackPreference?.tuning?.offsetMs ?: 0
     val playerLyrics = displayState.lyrics.takeIf { displayState.mediaId == mediaMetadata?.id }
     val fetchStatus = if (displayState.mediaId == mediaMetadata?.id) displayState.status else LyricsFetchStatus.IDLE
+    val refreshingLyrics = displayState.mediaId == mediaMetadata?.id && displayState.refreshing
+    val refreshFailed = displayState.mediaId == mediaMetadata?.id && displayState.refreshFailed
     val lyricsMenuViewModel: LyricsMenuViewModel = hiltViewModel()
-    var lyricsModel by remember(mediaMetadata?.id) { mutableStateOf(playerLyrics) }
+    val lyricsModel = playerLyrics
 
-    val lines: SnapshotStateList<LyricLine> = remember { mutableStateListOf<LyricLine>() }
-
-    val isSynced = remember(lyricsModel) {
-        lyricsModel is SemanticLyrics.SyncedLyrics
-    }
-
-    LaunchedEffect(mediaMetadata?.id, playerLyrics) {
-        lyricsModel = playerLyrics
-    }
-
-    LaunchedEffect(lyricsModel) {
-        lines.clear()
-        lyricsModel?.let { model ->
-            if (isSynced) {
-                val lyrics = lyricsModel as SemanticLyrics.SyncedLyrics
-                lines.addAll(lyrics.text)
-
-                if (lyricsFancy && lyrics.text.fastAny { it.words != null }) {
-                    lyricRefreshRate = lyricsUpdateSpeed.toLrcRefreshMillis()
-                } else {
-                    lyricRefreshRate = Speed.SLOW.toLrcRefreshMillis()
-                }
-            } else {
-                lines.add(
-                    LyricLine(
-                        model.unsyncedText.joinToString(separator = "\n") { it.first }, 0L.toULong(), 0L.toULong(),
-                        null, null, false
-                    )
+    val syncedText = (lyricsModel as? SemanticLyrics.SyncedLyrics)?.text
+    val isSynced = syncedText != null
+    val lines = remember(lyricsModel) {
+        // The visible list, its selected line, and the delayed scroll must refer to
+        // the same document snapshot, including when a paused track's text is edited.
+        syncedText ?: lyricsModel?.let { model ->
+            listOf(
+                LyricLine(
+                    model.unsyncedText.joinToString(separator = "\n") { it.first }, 0uL, 0uL,
+                    null, null, false
                 )
-                lyricRefreshRate = Speed.SLOW.toLrcRefreshMillis()
-            }
-        }
+            )
+        }.orEmpty()
     }
+    val lyricRefreshRate = if (lyricsFancy &&
+        (lyricsModel as? SemanticLyrics.SyncedLyrics)?.text?.fastAny { it.words != null } == true
+    ) lyricsUpdateSpeed.toLrcRefreshMillis() else Speed.SLOW.toLrcRefreshMillis()
 
     val textColor = MaterialTheme.colorScheme.secondary
     val prevTextColor = MaterialTheme.colorScheme.primary
 
-    var currentLineIndex by remember {
+    val observedMediaId = mediaMetadata?.id
+    val viewportWindow = renderedWindow?.takeIf { it.mediaId == observedMediaId }
+    var currentLineIndex by remember(playerConnection, viewportWindow, observedMediaId, lyricsModel) {
         mutableIntStateOf(-1)
     }
-    // Because LaunchedEffect has delay, which leads to inconsistent with current line color and scroll animation,
-    // we use deferredCurrentLineIndex when user is scrolling
-    var deferredCurrentLineIndex by rememberSaveable {
-        mutableIntStateOf(0)
+    // The highlighted row may lag during a player seek, but not across different lyrics.
+    var deferredCurrentLineIndex by remember(playerConnection, viewportWindow, observedMediaId, lyricsModel) {
+        mutableIntStateOf(-1)
     }
 
-    var lastPreviewTime by rememberSaveable {
+    // Reading is an interaction with one displayed document in one playback occurrence.
+    var lastPreviewTime by remember(playerConnection, viewportWindow, observedMediaId, lyricsModel) {
         mutableLongStateOf(0L)
     }
-    var isSeeking by remember {
+    var thumbDragging by remember(playerConnection, viewportWindow, observedMediaId, lyricsModel) {
         mutableStateOf(false)
     }
-    var currentPos by remember { mutableLongStateOf(0L) }
+    fun holdManualViewport() {
+        lastPreviewTime = SystemClock.elapsedRealtime().coerceAtLeast(1L)
+    }
 
-    LaunchedEffect(lyricsModel) {
-        if (lyricsModel == null || !isSynced || (lyricsModel as SemanticLyrics.SyncedLyrics).text.isEmpty()) {
-            currentLineIndex = -1
-            return@LaunchedEffect
+    var isSeeking by remember(playerConnection, viewportWindow, observedMediaId, lyricsModel) {
+        mutableStateOf(false)
+    }
+    var currentPos by remember(playerConnection, viewportWindow, observedMediaId, lyricsModel) { mutableLongStateOf(0L) }
+
+    LaunchedEffect(playerConnection, viewportWindow, observedMediaId, lyricsModel, lyricOffsetMs, lyricRefreshRate, positionUpdatesEnabled) {
+        if (!positionUpdatesEnabled || observedMediaId == null || syncedText.isNullOrEmpty()) return@LaunchedEffect
+
+        fun updateActiveLine(): Boolean {
+            val positionSnapshot = playerConnection.currentSeekSnapshot()
+            val preview = latestSliderPosition()
+            val position = positionSnapshot.lyricsPosition(observedMediaId, preview)
+            if (position == null) {
+                isSeeking = false
+                currentLineIndex = -1
+                currentPos = 0
+                return false
+            }
+            isSeeking = preview != null
+            val lyricPosition = lyricClockPosition(position, lyricOffsetMs)
+            currentLineIndex = findCurrentLineIndex(syncedText, lyricPosition)
+            currentPos = lyricPosition
+            return positionSnapshot.playing
         }
-        while (isActive) {
-            // TODO: likely can improve power usage by disabling lyric refresh
-            delay(lyricRefreshRate)
-            if (!playerConnection.isPlaying.value) continue
-            val sliderPosition = sliderPositionProvider()
-            isSeeking = sliderPosition != null
-            currentLineIndex = findCurrentLineIndex(lines, sliderPosition ?: playerConnection.player.currentPosition)
-            currentPos = sliderPosition ?: playerConnection.player.currentPosition
+
+        launch {
+            // Preview is an ephemeral gesture, including when playback is paused.
+            snapshotFlow { latestSliderPosition() }.collect { updateActiveLine() }
+        }
+        // Item switches and actual Media3 seeks update the visible document even while paused.
+        playerConnection.seekEvents.collectLatest {
+            if (!updateActiveLine()) return@collectLatest
+            while (isActive) {
+                delay(lyricRefreshRate)
+                if (!updateActiveLine()) break
+            }
         }
     }
 
-    LaunchedEffect(isSeeking, lastPreviewTime) {
+    LaunchedEffect(isSeeking, lastPreviewTime, thumbDragging) {
+        if (thumbDragging) return@LaunchedEffect
         if (isSeeking) {
             lastPreviewTime = 0L
         } else if (lastPreviewTime != 0L) {
@@ -230,40 +255,26 @@ fun Lyrics(
         }
     }
 
-    val lazyListState = rememberLazyListState()
+    val lazyListState = key(playerConnection, viewportWindow, observedMediaId, lyricsModel) { rememberLazyListState() }
 
-    LaunchedEffect(currentLineIndex, lastPreviewTime) {
-        /**
-         * Count number of new lines in a lyric
-         */
-        fun countNewLine(str: String) = str.count { it == '\n' }
-
-        /**
-         * Calculate the lyric offset Based on how many lines (\n chars)
-         */
-        fun calculateOffset() = with(density) {
-            if (landscapeOffset) {
-                16.dp.toPx().toInt() * countNewLine(lines[currentLineIndex].text) // landscape sits higher by default
-            } else {
-                20.dp.toPx().toInt() * countNewLine(lines[currentLineIndex].text)
-            }
-        }
-
+    LaunchedEffect(lazyListState, currentLineIndex, lastPreviewTime, thumbDragging, isSeeking, landscapeOffset, density) {
         if (!isSynced) return@LaunchedEffect
-        if (currentLineIndex != -1) {
-            deferredCurrentLineIndex = currentLineIndex
-            if (lastPreviewTime == 0L) {
-                if (isSeeking) {
-                    lazyListState.scrollToItem(
-                        currentLineIndex,
-                        with(density) { 36.dp.toPx().toInt() } + calculateOffset())
-                } else {
-                    lazyListState.animateScrollToItem(
-                        currentLineIndex,
-                        with(density) { 36.dp.toPx().toInt() } + calculateOffset())
-                }
-            }
+        val index = currentLineIndex
+        val extraLines = lyricsScrollLineBreaks(lines, index)
+        if (extraLines == null) {
+            deferredCurrentLineIndex = -1
+            return@LaunchedEffect
         }
+        deferredCurrentLineIndex = index
+        val follow = lyricsFollowMode(thumbDragging, lastPreviewTime, isSeeking)
+        if (follow == LyricsFollowMode.HOLD) return@LaunchedEffect
+        val offset = with(density) {
+            // Landscape sits higher by default.
+            val perLine = if (landscapeOffset) 16.dp else 20.dp
+            36.dp.toPx().toInt() + perLine.toPx().toInt() * extraLines
+        }
+        if (follow == LyricsFollowMode.SNAP) lazyListState.scrollToItem(index, offset)
+        else lazyListState.animateScrollToItem(index, offset)
     }
 
     BoxWithConstraints(
@@ -280,19 +291,21 @@ fun Lyrics(
                 .asPaddingValues(),
             modifier = Modifier
                 .fadingEdge(vertical = 64.dp)
-                .nestedScroll(remember {
+                .nestedScroll(remember(lazyListState) {
                     object : NestedScrollConnection {
                         override fun onPostScroll(
                             consumed: Offset,
                             available: Offset,
                             source: NestedScrollSource
                         ): Offset {
-                            lastPreviewTime = System.currentTimeMillis()
+                            if (source == NestedScrollSource.UserInput && (consumed.y != 0f || available.y != 0f)) {
+                                holdManualViewport()
+                            }
                             return super.onPostScroll(consumed, available, source)
                         }
 
                         override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                            lastPreviewTime = System.currentTimeMillis()
+                            if (consumed.y != 0f || available.y != 0f) holdManualViewport()
                             return super.onPostFling(consumed, available)
                         }
                     }
@@ -300,8 +313,21 @@ fun Lyrics(
         ) {
             val displayedCurrentLineIndex = if (isSeeking) deferredCurrentLineIndex else currentLineIndex
 
-            if (lyricsModel == null && fetchStatus == LyricsFetchStatus.LOADING) {
+            if ((lyricsModel == null || lyricsModel == uninitializedLyric) && fetchStatus == LyricsFetchStatus.LOADING) {
                 item {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.fillMaxWidth().padding(12.dp).semantics {
+                            liveRegion = LiveRegionMode.Polite
+                        },
+                    ) {
+                        CircularProgressIndicator(color = textColor)
+                        Text(
+                            text = stringResource(R.string.lyrics_loading_now),
+                            color = textColor,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
                     ShimmerHost {
                         repeat(10) {
                             Box(
@@ -347,15 +373,17 @@ fun Lyrics(
                                 bottom = if (item.isTranslated) 16.dp else 8.dp,
                             )
                             // we allow clicking on blank lyrics, ignore item.isClickable
-                            .clickable(enabled = isSynced && lyricsClickable) {
-                                playerConnection.player.seekTo(item.start.toLong())
-                                currentLineIndex = index
-                                currentPos = item.start.toLong()
+                            .clickable(enabled = isSynced && lyricsClickable && positionUpdatesEnabled) {
+                                val owner = renderedWindow ?: return@clickable
+                                val target = lyricTapPlaybackPosition(item.start, lyricOffsetMs) ?: return@clickable
+                                if (owner.mediaId != observedMediaId || !playerConnection.seekFromUi(owner, target)) {
+                                    return@clickable
+                                }
                                 lastPreviewTime = 0L
                                 haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
                             }
                     ) {
-                        if (currentPos.toULong() in item.start..item.end + 100.toULong() && lyricsFancy
+                        if (currentPos >= 0L && currentPos.toULong() in item.start..item.end + 100.toULong() && lyricsFancy
                             && item.words != null && !context.isPowerSaver()
                         ) { // word by word
                             // now do eye bleach to make lyric line babies
@@ -402,7 +430,7 @@ fun Lyrics(
 
 
                         } else { // regular
-                            val isConsumed = currentPos.toULong() > (item.end + 100.toULong())
+                            val isConsumed = currentPos >= 0L && currentPos.toULong() > (item.end + 100.toULong())
                             val isHighlighted =
                                 ((index == displayedCurrentLineIndex || (index == displayedCurrentLineIndex + 1 && item.isTranslated)))
                             Text(
@@ -431,10 +459,55 @@ fun Lyrics(
             }
         }
 
-        if (lyricsModel == null && fetchStatus == LyricsFetchStatus.FAILED) {
+        if (lyricsModel != null && lyricsModel != uninitializedLyric && lines.isNotEmpty()) {
+            key(lazyListState) {
+                LyricsScrollBar(
+                    state = lazyListState,
+                    itemCount = lines.size,
+                    onDragChanged = { active ->
+                        thumbDragging = active
+                        holdManualViewport()
+                    },
+                    onManualMove = ::holdManualViewport,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .statusBarsPadding()
+                        .padding(top = 12.dp, bottom = 72.dp),
+                )
+            }
+        }
+
+        if (refreshingLyrics || refreshFailed) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(12.dp).semantics {
+                    liveRegion = LiveRegionMode.Polite
+                },
+            ) {
+                if (refreshingLyrics) {
+                    LinearProgressIndicator(color = textColor)
+                    Text(
+                        text = stringResource(R.string.lyrics_refreshing_now),
+                        color = textColor,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                } else {
+                    Text(
+                        text = stringResource(R.string.lyrics_load_failed),
+                        color = textColor,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    TextButton(onClick = { mediaMetadata?.let(lyricsMenuViewModel::refetchLyrics) }) {
+                        Text(stringResource(R.string.retry), color = textColor)
+                    }
+                }
+            }
+        }
+
+        if ((lyricsModel == null || lyricsModel == uninitializedLyric) && fetchStatus == LyricsFetchStatus.FAILED) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = stringResource(R.string.error_unknown),
+                    text = stringResource(R.string.lyrics_load_failed),
                     fontSize = lyricsFontSize.sp,
                     color = textColor,
                     fontWeight = FontWeight.Bold,
@@ -443,7 +516,20 @@ fun Lyrics(
                     Text(stringResource(R.string.retry), color = textColor)
                 }
             }
-        } else if (lyricsModel == uninitializedLyric || (lyricsModel == null && fetchStatus == LyricsFetchStatus.NOT_FOUND)) {
+        } else if ((lyricsModel == null || lyricsModel == uninitializedLyric) &&
+            fetchStatus == LyricsFetchStatus.PROVIDERS_DISABLED
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth().padding(12.dp).semantics {
+                    liveRegion = LiveRegionMode.Polite
+                },
+            ) {
+                Text(stringResource(R.string.grp_lyrics_source), color = textColor)
+                Text(stringResource(R.string.off), color = textColor, style = MaterialTheme.typography.labelMedium)
+            }
+        } else if (fetchStatus != LyricsFetchStatus.LOADING && (lyricsModel == uninitializedLyric ||
+                (lyricsModel == null && fetchStatus == LyricsFetchStatus.NOT_FOUND))) {
             Text(
                 text = stringResource(R.string.lyrics_not_found),
                 fontSize = lyricsFontSize.sp,
@@ -477,27 +563,19 @@ fun Lyrics(
                 }
                 IconButton(
                     onClick = {
+                        // Capture one opened document and exact playback occurrence. A late dialog
+                        // cannot reinterpret a new track or a sidecar as a different saved row.
+                        val openedMedia = mediaMetadata
+                        val openedDisplay = displayState
+                        val openedTrackPreference = exactTrackPreference
+                        val openedOccurrence = playerConnection.currentSeekSnapshot().window
                         menuState.show {
                             LyricsMenu(
                                 viewModel = lyricsMenuViewModel,
-                                lyricsProvider = {
-                                    var dbLyric = runBlocking(Dispatchers.IO) {
-                                        playerConnection.service.database.lyrics(mediaMetadata.id).first()
-                                    }
-
-                                    // eye bleach to try to load local file for editor
-                                    if (dbLyric == null && mediaMetadata.localPath != null) {
-                                        LrcUtils.loadLyricsFile(File(mediaMetadata.localPath))?.let {
-                                            dbLyric = LyricsEntity(mediaMetadata.id, it)
-                                        }
-                                    }
-
-                                    dbLyric
-                                },
-                                mediaMetadataProvider = { mediaMetadata },
-                                onRefreshRequest = {
-                                    if (playerConnection.mediaMetadata.value?.id == mediaMetadata.id) lyricsModel = it
-                                },
+                                mediaMetadata = openedMedia,
+                                openedDisplay = openedDisplay,
+                                openedTrackPreference = openedTrackPreference,
+                                stillCurrent = { playerConnection.ownsLyricsDocument(openedMedia.id, openedOccurrence) },
                                 onDismiss = menuState::dismiss,
                             )
                         }
@@ -505,7 +583,7 @@ fun Lyrics(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.MoreHoriz,
-                        contentDescription = null,
+                        contentDescription = stringResource(R.string.lyrics_menu_actions),
                         tint = textColor
                     )
                 }
@@ -592,13 +670,18 @@ fun splitTextToLines(
  * Get current position in lyric line list
  */
 fun findCurrentLineIndex(lines: List<LyricLine>, position: Long): Int {
+    if (lines.isEmpty() || position < 0L) return -1
     for (index in lines.indices) {
-        if (lines[index].start > (position).toUInt()) {
+        if (lines[index].start > position.toULong()) {
             return if (index > 0 && lines[index - 1].isTranslated) index - 2 else index - 1
         }
     }
     return if (lines[lines.lastIndex].isTranslated) lines.lastIndex - 1 else lines.lastIndex
 }
+
+/** A delayed scroll may no longer refer to an existing row of the visible document. */
+internal fun lyricsScrollLineBreaks(lines: List<LyricLine>, index: Int): Int? =
+    lines.getOrNull(index)?.text?.count { it == '\n' }
 
 /**
  * Get current position in lyric line. Used for word by word lyrics

@@ -290,6 +290,12 @@
     <string name="playlist_library_empty">このプレイリストに追加できる曲はありません。</string>
     <string name="playlist_library_failed">プレイリストの曲をライブラリに追加できませんでした。</string>
     <string name="playlist_library_in_progress">プレイリストの曲をライブラリに追加しています…</string>
+    <string name="playlist_add_progress">%2$d 曲中 %1$d 曲を追加しました</string>
+    <string name="playlist_add_preparing">曲を準備しています…</string>
+    <string name="playlist_add_reconciling">プレイリストの変更を確認しています…</string>
+    <string name="playlist_add_failed">追加を停止しました。確認済みの曲は保持されています。再試行する前にプレイリストを確認してください。</string>
+    <string name="playlist_add_reconciliation_failed">プレイリストを確認できませんでした。再び曲を追加する前に同期してください。</string>
+    <string name="playlist_add_busy">このプレイリストはすでに更新中です。</string>
     <string name="download_parallelism_title">並列ダウンロード</string>
     <string name="download_parallelism_description">一度に最大3曲をダウンロードします。それ以上はネットワークエラーが増える可能性があります。</string>
     <string name="download_shared_directory_warning">Stable版とPreview版で別々のダウンロードフォルダを使用し、両方のアプリが同じファイルに書き込まないようにしてください。</string>
@@ -304,4 +310,18 @@
     <string name="transfer_exported">エクスポート完了</string>
     <string name="transfer_imported">新しいトラック%1$d件、プレイリスト項目%2$d件をインポートしました</string>
     <string name="transfer_failed">転送に失敗しました</string>
+    <string name="playback_witness_title">音声ストリームの確認</string>
+    <string name="playback_witness_start">確認を開始</string>
+    <string name="playback_witness_stop">確認を停止</string>
+    <string name="playback_witness_waiting">新しい音声データを待機中…</string>
+    <string name="playback_witness_no_proof">ネットワークからの音声バイトは確認できませんでした</string>
+    <string name="playback_witness_bytes">確認済みのネットワーク音声: %1$d バイト</string>
+    <string name="download_cache_check">ダウンロードキャッシュを確認</string>
+    <string name="download_cache_checking">ローカルキャッシュを読み取り中…</string>
+    <string name="download_cache_complete">全範囲がキャッシュにあります</string>
+    <string name="download_cache_partial">一部の範囲がキャッシュにあります</string>
+    <string name="download_cache_unstable">確認中にダウンロードキャッシュが変更されました</string>
+    <string name="download_cache_unknown">ダウンロードキャッシュを確認できませんでした</string>
+    <string name="download_cache_limit">ダウンロードキャッシュが確認上限を超えています</string>
+    <string name="download_cache_witness">%2$d バイト中 %1$d バイト（範囲数: %3$d）\nSHA-256: %4$s</string>
 </resources>

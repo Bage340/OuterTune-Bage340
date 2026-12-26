@@ -15,7 +15,10 @@ import com.dd3boh.outertune.constants.ScannerImpl
 import com.dd3boh.outertune.constants.ScannerMatchCriteria
 import com.dd3boh.outertune.db.InternalDatabase
 import com.dd3boh.outertune.db.MusicDatabase
+import com.dd3boh.outertune.db.entities.ArtistEntity
+import com.dd3boh.outertune.db.entities.SongArtistMap
 import com.dd3boh.outertune.db.entities.SongEntity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -104,6 +107,37 @@ class MediaStoreReconciliationTest {
     }
 
     @Test
+    fun matchingIndexedTrackDoesNotTakeAnExistingReadableUnindexedFilesId() = runBlocking {
+        val date = LocalDateTime.of(2025, 1, 1, 0, 0)
+        val oldPath = "$rootPath/unindexed.mp3"
+        File(oldPath).writeBytes(byteArrayOf(1))
+        val saved = SongEntity("retained", "Found", localPath = oldPath,
+            isLocal = true, inLibrary = date, liked = true, likedDate = date)
+        database.insert(saved)
+
+        scanner.fullMediaStoreSync(database, listOf(rootUri), emptyList(), ScannerMatchCriteria.LEVEL_1,
+            strictFileNames = false, strictFilePaths = false, refreshExisting = false)
+
+        assertEquals(listOf(saved), database.allLocalDbSongs().map { it.song })
+    }
+
+    @Test
+    fun missingIndexedMatchCannotReplacePreviousFileIdentityByTitleAlone() = runBlocking {
+        val date = LocalDateTime.of(2025, 1, 1, 0, 0)
+        val oldPath = "$rootPath/unknown-parent/unavailable.mp3"
+        val saved = SongEntity("retained", "Found", localPath = oldPath,
+            isLocal = true, inLibrary = date, liked = true, likedDate = date)
+        database.insert(saved)
+
+        scanner.fullMediaStoreSync(database, listOf(rootUri), emptyList(), ScannerMatchCriteria.LEVEL_1,
+            strictFileNames = false, strictFilePaths = false, refreshExisting = false)
+
+        val rows = database.allLocalDbSongs().map { it.song }
+        assertEquals(saved, rows.single { it.id == saved.id })
+        assertEquals("$rootPath/found.mp3", rows.single { it.id != saved.id }.localPath)
+    }
+
+    @Test
     fun globalMediaStoreDiscoveryCannotHideAnUnverifiedMissingVolume() = runBlocking {
         val date = LocalDateTime.of(2025, 1, 1, 0, 0)
         database.insert(SongEntity("unavailable-volume", "On removable storage", localPath = "/storage/unavailable-volume/Music/saved.mp3", isLocal = true, inLibrary = date))
@@ -139,13 +173,71 @@ class MediaStoreReconciliationTest {
         assertNull(database.format(song.id).first()!!.sampleRate)
     }
 
-    private suspend fun scan() = scanner.fullMediaStoreSync(
+    @Test
+    fun nullableOptionalMetadataDoesNotAbortKnownPathDiscovery() = runBlocking {
+        provider.omitOptionalMetadata = true
+
+        scan()
+
+        val song = database.allLocalDbSongs().single()
+        assertEquals("$rootPath/found.mp3", song.song.localPath)
+        assertEquals("found", song.song.title)
+        assertTrue(song.artists.isEmpty())
+        assertNull(database.format(song.song.id).first())
+    }
+
+    @Test
+    fun incompleteProviderMetadataCannotReplaceExistingTitleAndArtistLinks() = runBlocking {
+        val added = LocalDateTime.of(2025, 1, 1, 0, 0)
+        val song = SongEntity("existing", "Retained title", localPath = "$rootPath/found.mp3", isLocal = true, inLibrary = added)
+        val artist = ArtistEntity("retained-artist", "Retained artist", isLocal = true)
+        database.insert(song)
+        database.insert(artist)
+        database.insert(SongArtistMap(song.id, artist.id, 0))
+        provider.omitOptionalMetadata = true
+
+        scan(refreshExisting = true)
+
+        val retained = database.allLocalDbSongs().single()
+        assertEquals(song.id, retained.song.id)
+        assertEquals(song.title, retained.song.title)
+        assertEquals(added, retained.song.inLibrary)
+        assertEquals(listOf(artist.id), retained.artists.map { it.id })
+    }
+
+    @Test
+    fun pathlessRowAbortsBeforeWritingEvenWhenAnEarlierRowIsUsable() = runBlocking {
+        val added = LocalDateTime.of(2025, 1, 1, 0, 0)
+        database.insert(SongEntity("existing", "Existing", localPath = "$rootPath/missing.mp3", isLocal = true, inLibrary = added))
+        provider.includePathlessRow = true
+
+        val failure = runCatching { scan() }.exceptionOrNull()
+
+        assertTrue(failure is ScannerAbortException)
+        assertEquals(listOf("existing"), database.allLocalDbSongs().map { it.song.id })
+        assertEquals(added, database.song("existing").first()!!.song.inLibrary)
+    }
+
+    @Test
+    fun providerCancellationIsNotConvertedIntoScannerFailure() = runBlocking {
+        provider.cancelMediaQuery = true
+
+        val failure = runCatching { scan() }.exceptionOrNull()
+
+        assertTrue(failure is CancellationException)
+        assertTrue(database.allLocalDbSongs().isEmpty())
+    }
+
+    private suspend fun scan(refreshExisting: Boolean = false) = scanner.fullMediaStoreSync(
         database, listOf(rootUri), emptyList(), ScannerMatchCriteria.LEVEL_1,
-        strictFileNames = true, strictFilePaths = true, refreshExisting = false,
+        strictFileNames = true, strictFilePaths = true, refreshExisting = refreshExisting,
     )
 
     private class ScanProvider(private val path: String) : ContentProvider() {
         var revokeDuringQuery = false
+        var omitOptionalMetadata = false
+        var includePathlessRow = false
+        var cancelMediaQuery = false
         private var available = true
         override fun onCreate() = true
         override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor {
@@ -153,19 +245,25 @@ class MediaStoreReconciliationTest {
             return MatrixCursor(columns).apply {
                 if (uri.authority == "media") {
                     if (revokeDuringQuery) available = false
+                    if (cancelMediaQuery) throw CancellationException("Controlled MediaStore cancellation")
                     addRow(columns.map { column ->
                         when (column) {
                             MediaStore.Audio.Media._ID -> 1
-                            MediaStore.Audio.Media.DISPLAY_NAME -> "found.mp3"
-                            MediaStore.Audio.Media.TITLE -> "Found"
-                            MediaStore.Audio.Media.ARTIST -> "Artist"
+                            MediaStore.Audio.Media.DISPLAY_NAME -> "found.mp3".takeUnless { omitOptionalMetadata }
+                            MediaStore.Audio.Media.TITLE -> "Found".takeUnless { omitOptionalMetadata }
+                            MediaStore.Audio.Media.ARTIST -> "Artist".takeUnless { omitOptionalMetadata }
                             MediaStore.Audio.Media.DURATION -> 180000
                             MediaStore.Audio.Media.DATA -> path
-                            MediaStore.Audio.Media.MIME_TYPE -> "audio/mpeg"
+                            MediaStore.Audio.Media.MIME_TYPE -> "audio/mpeg".takeUnless { omitOptionalMetadata }
                             MediaStore.Audio.Media.SIZE -> 12345678L
                             else -> null
                         }
                     })
+                    if (includePathlessRow) {
+                        addRow(columns.map { column ->
+                            if (column == MediaStore.Audio.Media._ID) 2 else null
+                        })
+                    }
                 } else if (available) {
                     addRow(columns.map { column ->
                         when (column) {

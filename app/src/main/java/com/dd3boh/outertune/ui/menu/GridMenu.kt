@@ -146,6 +146,24 @@ fun LazyGridScope.GridMenuItem(
 
 
 fun LazyGridScope.DownloadGridMenu(
+    localDateTimes: List<LocalDateTime?>,
+    onRemoveDownload: () -> Unit,
+    onDownload: () -> Unit,
+) {
+    val state = getDownloadState(localDateTimes)
+    DownloadGridMenu(state, onRemoveDownload, onDownload)
+    if (state == Download.STATE_DOWNLOADING &&
+        localDateTimes.any { getDownloadState(it) == Download.STATE_STOPPED }
+    ) {
+        GridMenuItem(
+            icon = Icons.Rounded.Download,
+            title = R.string.action_download,
+            onClick = onDownload,
+        )
+    }
+}
+
+fun LazyGridScope.DownloadGridMenu(
     @Download.State state: Int?,
     onRemoveDownload: () -> Unit,
     onDownload: () -> Unit,
@@ -183,40 +201,30 @@ fun LazyGridScope.DownloadGridMenu(
 }
 
 fun LazyGridScope.DownloadGridMenu(
-    localDateTime: LocalDateTime?,
+    action: SongDownloadAction,
     onRemoveDownload: () -> Unit,
     onDownload: () -> Unit,
 ) {
-    val state = getDownloadState(localDateTime)
-    when (state) {
-        Download.STATE_COMPLETED -> {
-            GridMenuItem(
-                icon = Icons.Rounded.OfflinePin,
-                title = R.string.remove_download,
-                onClick = onRemoveDownload
-            )
-        }
-
-        Download.STATE_QUEUED, Download.STATE_DOWNLOADING -> {
-            GridMenuItem(
-                icon = {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(24.dp),
-                        strokeWidth = 2.dp
-                    )
-                },
-                title = android.R.string.cancel,
-                onClick = onRemoveDownload
-            )
-        }
-
-        else -> {
+    when (action) {
+        SongDownloadAction.DOWNLOADED -> {
             GridMenuItem(
                 icon = Icons.Rounded.Download,
-                title = R.string.action_download,
-                onClick = onDownload
+                title = R.string.track_downloaded,
+                enabled = false,
+                onClick = onDownload,
+            )
+            DownloadGridMenu(Download.STATE_COMPLETED, onRemoveDownload, onDownload)
+        }
+        SongDownloadAction.CHECKING -> {
+            GridMenuItem(
+                icon = Icons.Rounded.Download,
+                title = R.string.checking_download,
+                enabled = false,
+                onClick = onDownload,
             )
         }
+        SongDownloadAction.ACTIVE -> DownloadGridMenu(Download.STATE_DOWNLOADING, onRemoveDownload, onDownload)
+        SongDownloadAction.DOWNLOAD -> DownloadGridMenu(Download.STATE_STOPPED, onRemoveDownload, onDownload)
     }
 }
 

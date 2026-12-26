@@ -95,19 +95,34 @@ object LrcUtils {
         return out
     }
 
-    fun loadAndParseLyricsFile(musicFile: File?, audioMimeType: String?, parserOptions: LrcParserOptions): SemanticLyrics? {
-        return loadTextFile(
-            musicFile?.let { File(it.parentFile, it.nameWithoutExtension + ".ttml") },
-            parserOptions.errorText
-        )?.let { parseLyrics(it, audioMimeType, parserOptions, LyricFormat.TTML) }
-            ?: loadTextFile(
-                musicFile?.let { File(it.parentFile, it.nameWithoutExtension + ".srt") },
-                parserOptions.errorText
-            )?.let { parseLyrics(it, audioMimeType, parserOptions, LyricFormat.SRT) }
-            ?: loadTextFile(
-                musicFile?.let { File(it.parentFile, it.nameWithoutExtension + ".lrc") },
-                parserOptions.errorText
-            )?.let { parseLyrics(it, audioMimeType, parserOptions, LyricFormat.LRC) }
+    /** One actual chosen sidecar owns both rendered timings and the editable raw document. */
+    internal data class LocalLyricDocument(val raw: String, val parsed: SemanticLyrics, val format: LyricFormat)
+
+    /** A local sidecar is usable only when it supplied real, nonblank text, not an error placeholder. */
+    fun loadAndParseLyricsFile(musicFile: File?, audioMimeType: String?, parserOptions: LrcParserOptions): SemanticLyrics? =
+        loadLocalLyricsDocument(musicFile, audioMimeType, parserOptions)?.parsed
+
+    internal fun loadLocalLyricsDocument(musicFile: File?, audioMimeType: String?, parserOptions: LrcParserOptions): LocalLyricDocument? {
+        musicFile ?: return null
+        val strict = parserOptions.copy(errorText = null)
+        for (format in listOf(LyricFormat.TTML, LyricFormat.SRT, LyricFormat.LRC)) {
+            val sidecar = File(musicFile.parentFile, musicFile.nameWithoutExtension + "." + format.name.lowercase())
+            if (!sidecar.isFile) continue
+            val raw = loadTextFile(sidecar, null)?.takeUnless(String::isBlank) ?: continue
+            val parsed = try {
+                parseLyrics(raw, audioMimeType, strict, format)
+            } catch (_: Exception) {
+                // A failed format does not hide a lower-priority sidecar, or become visible lyrics.
+                null
+            }
+            val hasText = when (parsed) {
+                is SyncedLyrics -> parsed.text.any { it.text.isNotBlank() }
+                is SemanticLyrics.UnsyncedLyrics -> parsed.unsyncedText.any { it.first.isNotBlank() }
+                null -> false
+            }
+            if (hasText && parsed != null) return LocalLyricDocument(raw, parsed, format)
+        }
+        return null
     }
 
     private fun loadTextFile(lrcFile: File?, errorText: String?): String? {
@@ -122,18 +137,9 @@ object LrcUtils {
     }
 
 // begin OuterTune
-    fun loadLyricsFile(musicFile: File?): String? {
-        return loadTextFile(
-            musicFile?.let { File(it.parentFile, it.nameWithoutExtension + ".lrc") },
-            ""
-        )?: loadTextFile(
-            musicFile?.let { File(it.parentFile, it.nameWithoutExtension + ".ttml") },
-            ""
-        )?: loadTextFile(
-            musicFile?.let { File(it.parentFile, it.nameWithoutExtension + ".srt") },
-            ""
-        )
-    }
+    fun loadLyricsFile(musicFile: File?): String? =
+        loadLocalLyricsDocument(musicFile, null, LrcParserOptions(false, true, null))?.raw
+
 // end OuterTune
 }
 

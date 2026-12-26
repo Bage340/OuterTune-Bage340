@@ -9,9 +9,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -19,7 +18,6 @@ import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarScrollBehavior
@@ -39,7 +37,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavController
 import com.dd3boh.outertune.LocalMenuState
 import com.dd3boh.outertune.LocalPlayerAwareWindowInsets
@@ -55,6 +52,7 @@ import com.dd3boh.outertune.constants.SwipeToQueueKey
 import com.dd3boh.outertune.constants.TopBarInsets
 import com.dd3boh.outertune.models.toMediaMetadata
 import com.dd3boh.outertune.playback.queues.ListQueue
+import com.dd3boh.outertune.playback.queues.artistLibraryPlaybackQueue
 import com.dd3boh.outertune.ui.component.FloatingFooter
 import com.dd3boh.outertune.ui.component.LazyColumnScrollbar
 import com.dd3boh.outertune.ui.component.SelectHeader
@@ -67,10 +65,6 @@ import com.dd3boh.outertune.ui.utils.backToMain
 import com.dd3boh.outertune.utils.rememberEnumPreference
 import com.dd3boh.outertune.utils.rememberPreference
 import com.dd3boh.outertune.viewmodels.ArtistSongsViewModel
-import com.zionhuang.innertube.YouTube
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -177,10 +171,10 @@ fun ArtistSongsScreen(
             }
 
             val thumbnailSize = (ListThumbnailSize.value * density.density).roundToInt()
-            itemsIndexed(
+            items(
                 items = songs,
-                key = { _, item -> item.id }
-            ) { index, song ->
+                key = { item -> item.id }
+            ) { song ->
                 SongListItem(
                     song = song,
                     navController = navController,
@@ -202,21 +196,12 @@ fun ArtistSongsScreen(
 
                     thumbnailSize = thumbnailSize,
                     onPlay = {
-                        viewModel.viewModelScope.launch(Dispatchers.IO) {
-                            val playlistId = YouTube.artist(artist?.id!!).getOrNull()
-                                ?.artist?.shuffleEndpoint?.playlistId
-
-                            withContext(Dispatchers.Main) {
-                                playerConnection.playQueue(
-                                    ListQueue(
-                                        title = artist?.artist?.name,
-                                        items = songs.map { it.toMediaMetadata() },
-                                        startIndex = index,
-                                        playlistId = playlistId
-                                    )
-                                )
-                            }
-                        }
+                        artistLibraryPlaybackQueue(
+                            artistId = viewModel.artistId,
+                            libraryArtistName = artist?.artist?.name,
+                            songs = songs,
+                            selectedSongId = song.id,
+                        )?.let { playerConnection.playQueue(it) }
                     },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -262,11 +247,5 @@ fun ArtistSongsScreen(
                 onDismiss = onExitSelectionMode
             )
         }
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
-                .align(Alignment.BottomCenter)
-        )
     }
 }

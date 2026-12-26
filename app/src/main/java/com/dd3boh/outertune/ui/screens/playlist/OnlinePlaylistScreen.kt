@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -43,7 +42,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -124,9 +122,13 @@ import com.dd3boh.outertune.ui.component.shimmer.ShimmerHost
 import com.dd3boh.outertune.ui.component.shimmer.TextPlaceholder
 import com.dd3boh.outertune.ui.dialog.DefaultDialog
 import com.dd3boh.outertune.ui.menu.YouTubePlaylistMenu
+import com.dd3boh.outertune.ui.menu.OnlinePlaylistLibraryButton
+import com.dd3boh.outertune.ui.menu.rememberOnlinePlaylistLibraryAction
 import com.dd3boh.outertune.ui.menu.YouTubeSongMenu
 import com.dd3boh.outertune.ui.utils.backToMain
 import com.dd3boh.outertune.utils.getDownloadState
+import com.dd3boh.outertune.utils.withPlaylistLibraryReference
+import com.dd3boh.outertune.utils.reportException
 import com.dd3boh.outertune.utils.rememberPreference
 import com.dd3boh.outertune.viewmodels.OnlinePlaylistViewModel
 import com.zionhuang.innertube.models.SongItem
@@ -135,6 +137,7 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class, FlowPreview::class)
 @Composable
@@ -355,35 +358,42 @@ fun OnlinePlaylistScreen(
                                         }
 
                                         Row {
-                                            if (playlist.id != "LM") {
+                                            OnlinePlaylistLibraryButton(rememberOnlinePlaylistLibraryAction(playlist, dbPlaylist?.playlist))
+                                            if (playlist.id != "LM" && dbPlaylist?.playlist?.isLocalBookmark != true) {
                                                 IconButton(
                                                     onClick = {
-                                                        if (dbPlaylist?.playlist == null) {
-                                                            database.transaction {
-                                                                val playlistEntity = PlaylistEntity(
-                                                                    name = playlist.title,
-                                                                    browseId = playlist.id,
-                                                                    isEditable = playlist.isEditable,
-                                                                    playEndpointParams = playlist.playEndpoint?.params,
-                                                                    shuffleEndpointParams = playlist.shuffleEndpoint?.params,
-                                                                    radioEndpointParams = playlist.radioEndpoint?.params
-                                                                ).toggleLike()
+                                                        coroutineScope.launch {
+                                                            try {
+                                                                database.withPlaylistLibraryReference(browseId = playlist.id) { current ->
+                                                                    if (current == null) {
+                                                                        val playlistEntity = PlaylistEntity(
+                                                                            name = playlist.title,
+                                                                            browseId = playlist.id,
+                                                                            isEditable = playlist.isEditable,
+                                                                            playEndpointParams = playlist.playEndpoint?.params,
+                                                                            shuffleEndpointParams = playlist.shuffleEndpoint?.params,
+                                                                            radioEndpointParams = playlist.radioEndpoint?.params
+                                                                        ).toggleLike()
 
-                                                                insert(playlistEntity)
-                                                                songs.map(SongItem::toMediaMetadata)
-                                                                    .onEach(::insert)
-                                                                    .mapIndexed { index, song ->
-                                                                        PlaylistSongMap(
-                                                                            songId = song.id,
-                                                                            playlistId = playlistEntity.id,
-                                                                            position = index
-                                                                        )
+                                                                        insert(playlistEntity)
+                                                                        songs.map(SongItem::toMediaMetadata)
+                                                                            .onEach(::insert)
+                                                                            .mapIndexed { index, song ->
+                                                                                PlaylistSongMap(
+                                                                                    songId = song.id,
+                                                                                    playlistId = playlistEntity.id,
+                                                                                    position = index
+                                                                                )
+                                                                            }
+                                                                            .forEach(::insert)
+                                                                    } else {
+                                                                        update(current.toggleLike())
                                                                     }
-                                                                    .forEach(::insert)
-                                                            }
-                                                        } else {
-                                                            database.transaction {
-                                                                update(dbPlaylist!!.playlist.toggleLike())
+                                                                }
+                                                            } catch (cancelled: CancellationException) {
+                                                                throw cancelled
+                                                            } catch (failure: Exception) {
+                                                                reportException(failure)
                                                             }
                                                         }
                                                     }
@@ -766,11 +776,5 @@ fun OnlinePlaylistScreen(
                 onDismiss = onExitSelectionMode
             )
         }
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.union(WindowInsets.ime))
-                .align(Alignment.BottomCenter)
-        )
     }
 }

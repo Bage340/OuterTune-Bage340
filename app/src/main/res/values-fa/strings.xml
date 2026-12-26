@@ -242,6 +242,12 @@
     <string name="playlist_library_empty">این فهرست پخش آهنگی برای افزودن ندارد.</string>
     <string name="playlist_library_failed">افزودن آهنگ‌های فهرست پخش به کتابخانه ممکن نشد.</string>
     <string name="playlist_library_in_progress">در حال افزودن آهنگ‌های فهرست پخش به کتابخانه…</string>
+    <string name="playlist_add_progress">%1$d از %2$d آهنگ اضافه شد</string>
+    <string name="playlist_add_preparing">در حال آماده‌سازی آهنگ‌ها…</string>
+    <string name="playlist_add_reconciling">در حال بررسی تغییرات فهرست پخش…</string>
+    <string name="playlist_add_failed">افزودن متوقف شد. آهنگ‌های تأییدشده حفظ شده‌اند؛ پیش از تلاش دوباره، فهرست پخش را بررسی کنید.</string>
+    <string name="playlist_add_reconciliation_failed">بررسی فهرست پخش ممکن نشد. پیش از افزودن دوباره، آن را همگام‌سازی کنید.</string>
+    <string name="playlist_add_busy">این فهرست پخش هم‌اکنون در حال به‌روزرسانی است.</string>
     <string name="download_parallelism_title">بارگیری‌های هم‌زمان</string>
     <string name="download_parallelism_description">هم‌زمان حداکثر ۳ آهنگ بارگیری کنید. بارگیری تعداد بیشتر ممکن است خطاهای شبکه را افزایش دهد.</string>
     <string name="download_shared_directory_warning">برای نسخه‌های پایدار و پیش‌نمایش از پوشه‌های بارگیری جداگانه استفاده کنید تا هر دو برنامه روی فایل‌های یکسان ننویسند.</string>
@@ -256,4 +262,18 @@
     <string name="transfer_exported">خروجی‌گیری کامل شد</string>
     <string name="transfer_imported">%1$d آهنگ جدید و %2$d مورد فهرست پخش وارد شد</string>
     <string name="transfer_failed">انتقال ناموفق بود</string>
+    <string name="playback_witness_title">بررسی جریان صوتی</string>
+    <string name="playback_witness_start">شروع بررسی</string>
+    <string name="playback_witness_stop">توقف بررسی</string>
+    <string name="playback_witness_waiting">در انتظار داده‌های صوتی جدید…</string>
+    <string name="playback_witness_no_proof">دریافت بایت صوتی از شبکه تأیید نشده است</string>
+    <string name="playback_witness_bytes">صدای تأییدشده از شبکه: %1$d بایت</string>
+    <string name="download_cache_check">بررسی حافظهٔ نهان بارگیری</string>
+    <string name="download_cache_checking">در حال خواندن حافظهٔ نهان محلی…</string>
+    <string name="download_cache_complete">پوشش کامل حافظهٔ نهان</string>
+    <string name="download_cache_partial">پوشش جزئی حافظهٔ نهان</string>
+    <string name="download_cache_unstable">حافظهٔ نهان بارگیری هنگام بررسی تغییر کرد</string>
+    <string name="download_cache_unknown">حافظهٔ نهان بارگیری قابل بررسی نبود</string>
+    <string name="download_cache_limit">حافظهٔ نهان بارگیری از حد بررسی فراتر است</string>
+    <string name="download_cache_witness">%1$d از %2$d بایت در %3$d بازه\nSHA-256: %4$s</string>
 </resources>

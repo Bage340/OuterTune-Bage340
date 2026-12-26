@@ -8,6 +8,7 @@ import com.dd3boh.outertune.constants.PlaylistSongSortDescendingKey
 import com.dd3boh.outertune.constants.PlaylistSongSortType
 import com.dd3boh.outertune.constants.PlaylistSongSortTypeKey
 import com.dd3boh.outertune.db.MusicDatabase
+import com.dd3boh.outertune.db.entities.canReorderLocalOccurrences
 import com.dd3boh.outertune.extensions.reversed
 import com.dd3boh.outertune.extensions.toEnum
 import com.dd3boh.outertune.utils.dataStore
@@ -40,8 +41,12 @@ class LocalPlaylistViewModel @Inject constructor(
             }
             .distinctUntilChanged()
     ) { playlist, songs, (sortType, sortDescending) ->
+        if (playlist?.playlist?.isLocalBookmark == true) return@combine Pair(playlist, songs)
         val sortedSongs = when (sortType) {
-            PlaylistSongSortType.CUSTOM -> songs
+            PlaylistSongSortType.CUSTOM -> if (playlist?.playlist?.canReorderLocalOccurrences() == true) {
+                // Use the same tie-breaker as the final transactional order check.
+                songs.sortedWith(compareBy({ it.map.position }, { it.map.id }))
+            } else songs
             PlaylistSongSortType.NAME -> songs.sortedBy { it.song.song.title.lowercase() }
             PlaylistSongSortType.ARTIST -> songs.sortedBy { song ->
                 song.song.artists.joinToString { it.name }.lowercase()
@@ -57,7 +62,9 @@ class LocalPlaylistViewModel @Inject constructor(
     init {
         // Fix playlist song order
         viewModelScope.launch(Dispatchers.IO) {
-            val sortedSongs = playlistWithSongs.first().second.sortedWith(compareBy({ it.map.position }, { it.map.id }))
+            val (playlist, songs) = playlistWithSongs.first()
+            if (playlist?.playlist?.let { it.isLocalBookmark || it.canReorderLocalOccurrences() } == true) return@launch
+            val sortedSongs = songs.sortedWith(compareBy({ it.map.position }, { it.map.id }))
             database.transaction {
                 sortedSongs.forEachIndexed { index, song ->
                     if (song.map.position != index) {

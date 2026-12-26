@@ -284,6 +284,12 @@
     <string name="playlist_library_empty">Ebben a lejátszási listában nincs hozzáadható dal.</string>
     <string name="playlist_library_failed">Nem sikerült hozzáadni a lista dalait a könyvtárhoz.</string>
     <string name="playlist_library_in_progress">A lista dalainak hozzáadása a könyvtárhoz…</string>
+    <string name="playlist_add_progress">%1$d dal hozzáadva, összesen: %2$d</string>
+    <string name="playlist_add_preparing">Dalok előkészítése…</string>
+    <string name="playlist_add_reconciling">A lejátszási lista módosításainak ellenőrzése…</string>
+    <string name="playlist_add_failed">A hozzáadás leállt. A visszaigazolt dalok megmaradtak; újrapróbálkozás előtt ellenőrizze a lejátszási listát.</string>
+    <string name="playlist_add_reconciliation_failed">Nem sikerült ellenőrizni a lejátszási listát. Újabb hozzáadás előtt szinkronizálja.</string>
+    <string name="playlist_add_busy">Ez a lejátszási lista már frissítés alatt áll.</string>
     <string name="download_parallelism_title">Párhuzamos letöltések</string>
     <string name="download_parallelism_description">Tölts le egyszerre legfeljebb 3 dalt. Több letöltés növelheti a hálózati hibák számát.</string>
     <string name="download_shared_directory_warning">A Stable és Preview verzióhoz használj külön letöltési mappát, hogy a két alkalmazás ne ugyanazokba a fájlokba írjon.</string>
@@ -298,4 +304,18 @@
     <string name="transfer_exported">Az exportálás kész</string>
     <string name="transfer_imported">%1$d új szám és %2$d lejátszásilista-bejegyzés importálva</string>
     <string name="transfer_failed">Az átvitel nem sikerült</string>
+    <string name="playback_witness_title">Hangfolyam ellenőrzése</string>
+    <string name="playback_witness_start">Ellenőrzés indítása</string>
+    <string name="playback_witness_stop">Ellenőrzés leállítása</string>
+    <string name="playback_witness_waiting">Várakozás új hangadatokra…</string>
+    <string name="playback_witness_no_proof">Nem igazolt a hálózatról érkező hangadat</string>
+    <string name="playback_witness_bytes">Igazolt hálózati hangadat: %1$d bájt</string>
+    <string name="download_cache_check">Letöltési gyorsítótár ellenőrzése</string>
+    <string name="download_cache_checking">Helyi gyorsítótár olvasása…</string>
+    <string name="download_cache_complete">Teljes gyorsítótár-lefedettség</string>
+    <string name="download_cache_partial">Részleges gyorsítótár-lefedettség</string>
+    <string name="download_cache_unstable">A letöltési gyorsítótár megváltozott az ellenőrzés során</string>
+    <string name="download_cache_unknown">A letöltési gyorsítótár nem ellenőrizhető</string>
+    <string name="download_cache_limit">A letöltési gyorsítótár meghaladja az ellenőrzési korlátot</string>
+    <string name="download_cache_witness">%1$d / %2$d bájt %3$d tartományban\nSHA-256: %4$s</string>
 </resources>

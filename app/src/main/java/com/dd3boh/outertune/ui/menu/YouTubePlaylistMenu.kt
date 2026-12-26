@@ -12,6 +12,7 @@ import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Output
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistRemove
 import androidx.compose.material.icons.rounded.Radio
@@ -29,7 +30,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -55,6 +55,7 @@ import com.dd3boh.outertune.playback.queues.ListQueue
 import com.dd3boh.outertune.playback.queues.YouTubeQueue
 import com.dd3boh.outertune.ui.component.button.IconButton
 import com.dd3boh.outertune.ui.component.items.YouTubeListItem
+import com.dd3boh.outertune.ui.dialog.preparePlaylistAddition
 import com.dd3boh.outertune.ui.dialog.AddToPlaylistDialog
 import com.dd3boh.outertune.ui.dialog.AddToQueueDialog
 import com.dd3boh.outertune.ui.dialog.DefaultDialog
@@ -67,6 +68,7 @@ import com.dd3boh.outertune.transfer.TransferPlaylist
 import com.dd3boh.outertune.transfer.TransferTrack
 import com.dd3boh.outertune.utils.getDownloadState
 import com.dd3boh.outertune.utils.reportException
+import com.dd3boh.outertune.utils.withPlaylistLibraryReference
 import com.zionhuang.innertube.YouTube
 import com.zionhuang.innertube.models.PlaylistItem
 import com.zionhuang.innertube.models.SongItem
@@ -76,6 +78,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDateTime
 
 @Composable
 fun YouTubePlaylistMenu(
@@ -92,6 +95,8 @@ fun YouTubePlaylistMenu(
     val playerConnection = LocalPlayerConnection.current ?: return
     val queueBoard by playerConnection.queueBoard.collectAsState()
     val dbPlaylist by database.playlistByBrowseId(playlist.id).collectAsState(initial = null)
+    val localLibraryAction = rememberOnlinePlaylistLibraryAction(playlist, dbPlaylist?.playlist)
+    val localCopyAction = rememberOnlinePlaylistCopyAction(playlist, onDismiss)
     val exportScope = rememberCoroutineScope()
     var exportRequest by remember { mutableStateOf<LibraryTransferRequest?>(null) }
     var exportLoading by remember { mutableStateOf(false) }
@@ -115,14 +120,15 @@ fun YouTubePlaylistMenu(
         mutableStateOf(false)
     }
 
-    var downloadState by remember {
-        mutableIntStateOf(Download.STATE_STOPPED)
+    var downloadDates by remember {
+        mutableStateOf(emptyList<LocalDateTime?>())
     }
+    val downloadState = getDownloadState(downloadDates)
 
     LaunchedEffect(songs) {
         if (songs.isEmpty()) return@LaunchedEffect
         downloadUtil.downloads.collect { downloads ->
-            downloadState = getDownloadState(songs.map { downloads[it.id] })
+            downloadDates = songs.map { downloads[it.id] }
         }
     }
 
@@ -130,42 +136,48 @@ fun YouTubePlaylistMenu(
     YouTubeListItem(
         item = playlist,
         trailingContent = {
-            if (playlist.id != "LM" && !playlist.isEditable) {
+            if (playlist.id != "LM" && !playlist.isEditable && dbPlaylist?.playlist?.isLocalBookmark != true) {
                 IconButton(
                     onClick = {
-                        if (dbPlaylist?.playlist == null) {
-                            database.transaction {
-                                val playlistEntity = PlaylistEntity(
-                                    name = playlist.title,
-                                    browseId = playlist.id,
-                                    isEditable = false,
-                                    thumbnailUrl = playlist.thumbnail,
-                                    remoteSongCount = playlist.songCountText?.let { Regex("""\d+""").find(it)?.value?.toIntOrNull() },
-                                    playEndpointParams = playlist.playEndpoint?.params,
-                                    shuffleEndpointParams = playlist.shuffleEndpoint?.params,
-                                    radioEndpointParams = playlist.radioEndpoint?.params
-                                ).toggleLike()
+                        coroutineScope.launch {
+                            try {
+                                database.withPlaylistLibraryReference(browseId = playlist.id) { current ->
+                                    if (current == null) {
+                                        val playlistEntity = PlaylistEntity(
+                                            name = playlist.title,
+                                            browseId = playlist.id,
+                                            isEditable = false,
+                                            thumbnailUrl = playlist.thumbnail,
+                                            remoteSongCount = playlist.songCountText?.let { Regex("""\d+""").find(it)?.value?.toIntOrNull() },
+                                            playEndpointParams = playlist.playEndpoint?.params,
+                                            shuffleEndpointParams = playlist.shuffleEndpoint?.params,
+                                            radioEndpointParams = playlist.radioEndpoint?.params
+                                        ).toggleLike()
 
-                                insert(playlistEntity)
-                                coroutineScope.launch(Dispatchers.IO) {
-                                    songs.ifEmpty {
-                                        YouTube.playlist(playlist.id).completed()
-                                            .getOrNull()?.songs.orEmpty()
-                                    }.map { it.toMediaMetadata() }
-                                        .onEach(::insert)
-                                        .mapIndexed { index, song ->
-                                            PlaylistSongMap(
-                                                songId = song.id,
-                                                playlistId = playlistEntity.id,
-                                                position = index
-                                            )
-                                        }
-                                        .forEach(::insert)
+                                        insert(playlistEntity)
+                                        coroutineScope.launch(Dispatchers.IO) {
+                                            songs.ifEmpty {
+                                                YouTube.playlist(playlist.id).completed()
+                                                    .getOrNull()?.songs.orEmpty()
+                                            }.map { it.toMediaMetadata() }
+                                                .onEach(::insert)
+                                                .mapIndexed { index, song ->
+                                                    PlaylistSongMap(
+                                                        songId = song.id,
+                                                        playlistId = playlistEntity.id,
+                                                        position = index
+                                                    )
+                                                }
+                                                .forEach(::insert)
                                 }
+                            } else {
+                                update(current.toggleLike())
                             }
-                        } else {
-                            database.transaction {
-                                update(dbPlaylist!!.playlist.toggleLike())
+                                }
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (failure: Exception) {
+                                reportException(failure)
                             }
                         }
                     }
@@ -190,6 +202,30 @@ fun YouTubePlaylistMenu(
             bottom = 8.dp + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()
         )
     ) {
+        if (localLibraryAction.visible) {
+            GridMenuItem(
+                icon = if (localLibraryAction.added) R.drawable.library_add_check else R.drawable.library_music,
+                title = localLibraryAction.title,
+                enabled = localLibraryAction.enabled,
+                onClick = localLibraryAction.onClick,
+            )
+        }
+        if (localCopyAction.visible) {
+            GridMenuItem(
+                icon = Icons.Rounded.ContentCopy,
+                title = R.string.copy_playlist_locally,
+                enabled = localCopyAction.enabled,
+                onClick = localCopyAction.onClick,
+            )
+        }
+        if (localCopyAction.syncVisible) {
+            GridMenuItem(
+                icon = Icons.Rounded.ContentCopy,
+                title = R.string.copy_playlist_synchronized,
+                enabled = localCopyAction.enabled,
+                onClick = localCopyAction.onSyncClick,
+            )
+        }
         playlist.playEndpoint?.let {
             GridMenuItem(
                 icon = Icons.Rounded.PlayArrow,
@@ -267,7 +303,7 @@ fun YouTubePlaylistMenu(
         if (songs.isNotEmpty()) {
             val cancelDownload = downloadState == Download.STATE_QUEUED || downloadState == Download.STATE_DOWNLOADING
             DownloadGridMenu(
-                state = downloadState,
+                localDateTimes = downloadDates,
                 onDownload = {
                     val _songs = songs.map { it.toMediaMetadata() }
                     downloadUtil.download(_songs)
@@ -403,12 +439,7 @@ fun YouTubePlaylistMenu(
             navController = navController,
             songIds = null,
             onPreAdd = {
-                val allSongs = YouTube.playlist(playlist.id).completed().getOrThrow().songs
-                    .map { it.toMediaMetadata() }
-                database.withTransferTransaction {
-                    allSongs.forEach(::insert)
-                }
-                allSongs.map { it.id }
+                database.preparePlaylistAddition(YouTube.playlist(playlist.id).completed().getOrThrow())
             },
             onDismiss = { showChoosePlaylistDialog = false }
         )
@@ -468,8 +499,16 @@ fun YouTubePlaylistMenu(
                     onClick = {
                         showDeletePlaylistDialog = false
                         onDismiss()
-                        database.transaction {
-                            deletePlaylistById(playlist.id)
+                        coroutineScope.launch {
+                            try {
+                                database.withPlaylistLibraryReference(browseId = playlist.id) { current ->
+                                    current?.let { delete(it) }
+                                }
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (failure: Exception) {
+                                reportException(failure)
+                            }
                         }
                     }
                 ) {

@@ -12,11 +12,7 @@ import com.dd3boh.outertune.db.entities.QueueSong
 import com.dd3boh.outertune.db.entities.QueueSongMap
 import com.dd3boh.outertune.models.MultiQueueObject
 import com.dd3boh.outertune.models.toMediaMetadata
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 
 @Dao
 interface QueueDao {
@@ -29,12 +25,29 @@ interface QueueDao {
     @Query("SELECT song.*, queue_song_map.shuffledIndex from queue_song_map JOIN song ON queue_song_map.songId = song.id WHERE queueId = :queueId ORDER BY `index`")
     fun getQueueSongs(queueId: Long): Flow<List<QueueSong>>
 
+    @Query("SELECT * from queue ORDER BY `index`")
+    suspend fun readQueueEntities(): List<QueueEntity>
+
+    @Transaction
+    @Query("SELECT song.*, queue_song_map.shuffledIndex from queue_song_map JOIN song ON queue_song_map.songId = song.id WHERE queueId = :queueId ORDER BY `index`")
+    suspend fun readQueueMembers(queueId: Long): List<QueueSong>
+
+    @Query("""
+        SELECT EXISTS(
+            SELECT 1 FROM queue_song_map
+            JOIN queue ON queue.id = queue_song_map.queueId
+            JOIN song ON song.id = queue_song_map.songId
+        )
+    """)
+    suspend fun hasResumableQueue(): Boolean
+
+    @Transaction
     suspend fun readQueue(): List<MultiQueueObject> {
         val resultQueues = ArrayList<MultiQueueObject>()
-        val queues = getAllQueues().first()
+        val queues = readQueueEntities()
 
         queues.forEach { queue ->
-            val shuffledSongs = getQueueSongs(queue.id).first()
+            val shuffledSongs = readQueueMembers(queue.id)
             if (shuffledSongs.isEmpty()) return@forEach
             resultQueues.add(
                 MultiQueueObject(
@@ -49,35 +62,30 @@ interface QueueDao {
                     queuePos = queue.queuePos,
                     lastSongPos = queue.lastSongPos,
                     index = queue.index,
-                    playlistId = queue.playlistId
-                )
+                    playlistId = queue.playlistId,
+                    isActive = queue.isActive,
+                ).also { it.repairShuffleOrder() }
             )
         }
 
         return resultQueues
     }
 
+    @Transaction
     suspend fun getResumptionQueue(): MultiQueueObject? {
-        val queues = getAllQueues().first()
-        if (queues.isEmpty()) return null
-        val q = queues.last()
-        val shuffledSongs = getQueueSongs(q.id).first()
-        if (shuffledSongs.isEmpty()) return null
-
-        return MultiQueueObject(
-            id = q.id,
-            title = q.title,
-            queue = shuffledSongs.map {
-                val s = it.song.toMediaMetadata()
-                s.shuffleIndex = it.shuffledIndex
-                s
-            }.toMutableList(),
-            shuffled = q.shuffled,
-            queuePos = q.queuePos,
-            lastSongPos = q.lastSongPos,
-            index = q.index,
-            playlistId = q.playlistId
-        )
+        val queues = readQueueEntities()
+        val preferred = queues.lastOrNull { it.isActive } ?: queues.lastOrNull() ?: return null
+        val candidates = listOf(preferred) + queues.asReversed().filter { it.id != preferred.id }
+        for (queue in candidates) {
+            val songs = readQueueMembers(queue.id)
+            if (songs.isNotEmpty()) return MultiQueueObject(
+                id = queue.id, title = queue.title,
+                queue = songs.map { song -> song.song.toMediaMetadata().copy(shuffleIndex = song.shuffledIndex) }.toMutableList(),
+                shuffled = queue.shuffled, queuePos = queue.queuePos, lastSongPos = queue.lastSongPos,
+                index = queue.index, playlistId = queue.playlistId, isActive = queue.isActive,
+            ).also { it.repairShuffleOrder() }
+        }
+        return null
     }
     // endregion
 
@@ -103,19 +111,18 @@ interface QueueDao {
                 queuePos = mq.queuePos,
                 lastSongPos = mq.lastSongPos,
                 index = mq.index,
-                playlistId = mq.playlistId
+                playlistId = mq.playlistId,
+                isActive = mq.isActive,
             )
         )
     }
 
     @Transaction
     fun updateAllQueues(mqs: List<MultiQueueObject>) {
-        val mqs = mqs.toList() // please no more ConcurrentModificationException I beg you
-        mqs.forEachIndexed { index, q -> q.index = index }
-        CoroutineScope(Dispatchers.IO).launch {
-            nukeAliens(mqs.map { it.id })
-            mqs.forEach { updateQueue(it) }
-        }
+        val queues = mqs.toList()
+        queues.forEachIndexed { index, q -> q.index = index }
+        nukeAliens(queues.map { it.id })
+        queues.forEach { updateQueue(it) }
     }
 
     // endregion

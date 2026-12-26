@@ -302,6 +302,12 @@
     <string name="playlist_library_empty">У цьому плейлисті немає композицій для додавання.</string>
     <string name="playlist_library_failed">Не вдалося додати композиції плейлиста до бібліотеки.</string>
     <string name="playlist_library_in_progress">Додавання композицій плейлиста до бібліотеки…</string>
+    <string name="playlist_add_progress">Додано %1$d із %2$d пісень</string>
+    <string name="playlist_add_preparing">Підготовка пісень…</string>
+    <string name="playlist_add_reconciling">Перевірка змін у списку відтворення…</string>
+    <string name="playlist_add_failed">Додавання зупинено. Підтверджені пісні збережено; перевірте список відтворення перед повторною спробою.</string>
+    <string name="playlist_add_reconciliation_failed">Не вдалося перевірити список відтворення. Синхронізуйте його перед повторним додаванням.</string>
+    <string name="playlist_add_busy">Цей список відтворення вже оновлюється.</string>
     <string name="download_parallelism_title">Паралельні завантаження</string>
     <string name="download_parallelism_description">Завантажуйте до 3 пісень одночасно. Більша кількість може збільшити число мережевих помилок.</string>
     <string name="download_shared_directory_warning">Використовуйте різні папки завантажень для стабільної та попередньої версій, щоб програми не записували дані в ті самі файли.</string>
@@ -316,4 +322,18 @@
     <string name="transfer_exported">Експорт завершено</string>
     <string name="transfer_imported">Імпортовано нових треків: %1$d; записів списків відтворення: %2$d</string>
     <string name="transfer_failed">Не вдалося виконати перенесення</string>
+    <string name="playback_witness_title">Перевірка аудіопотоку</string>
+    <string name="playback_witness_start">Почати перевірку</string>
+    <string name="playback_witness_stop">Зупинити перевірку</string>
+    <string name="playback_witness_waiting">Очікування нових аудіоданих…</string>
+    <string name="playback_witness_no_proof">Аудіобайти з мережі не підтверджено</string>
+    <string name="playback_witness_bytes">Підтверджено аудіо з мережі, байтів: %1$d</string>
+    <string name="download_cache_check">Перевірити кеш завантаження</string>
+    <string name="download_cache_checking">Читання локального кешу…</string>
+    <string name="download_cache_complete">Повне покриття кешем</string>
+    <string name="download_cache_partial">Часткове покриття кешем</string>
+    <string name="download_cache_unstable">Кеш завантаження змінився під час перевірки</string>
+    <string name="download_cache_unknown">Не вдалося перевірити кеш завантаження</string>
+    <string name="download_cache_limit">Кеш завантаження перевищує ліміт перевірки</string>
+    <string name="download_cache_witness">%1$d із %2$d байтів у %3$d діапазонах\nSHA-256: %4$s</string>
 </resources>

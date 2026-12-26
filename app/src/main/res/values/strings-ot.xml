@@ -47,6 +47,17 @@ while also allowing users to translate our app as well. New, specific strings to
 
 <!-- Player -->
     <string name="err_invalid_ytm_song">Failed to play song. Only content accessible on YouTube Music can be played</string>
+    <string name="music_link_invalid">This music link is invalid.</string>
+    <string name="music_link_exact_not_found">The exact track in this link was not found.</string>
+    <string name="music_link_catalog_unavailable">This track is marked unavailable by YouTube Music.</string>
+    <string name="music_link_incomplete_metadata">YouTube Music did not provide enough information to open this track.</string>
+    <string name="music_link_player_not_ready">The player is not ready yet. Open the link again in a moment.</string>
+    <string name="music_link_queue_full">There is no room for a new queue. Your existing queues were kept.</string>
+    <string name="music_link_timeout">The music link data could not be obtained in time.</string>
+    <string name="music_link_connection_failed">Could not connect to the catalog to open this music link.</string>
+    <string name="music_link_request_failed">Could not open this music link. The cause was not confirmed.</string>
+    <string name="p0_diagnostic_name">Isolated P0 Preview</string>
+    <string name="p0_diagnostic_restricted">Accounts, media scanning, setup and restore are disabled in this diagnostic copy.</string>
     <string name="err_play_next_on_error">Error occurred. Playing next</string>
     <string name="err_stop_on_error">Error occurred. Playback stopped</string>
     <string name="err_stop_on_too_many_errors">Too many errors. Playback stopped</string>
@@ -235,6 +246,9 @@ while also allowing users to translate our app as well. New, specific strings to
 
     <string name="scanner_btn_idle">Scan</string>
     <string name="scanner_progress_complete">Scan complete</string>
+    <string name="scanner_mediastore_indexed_entries">Indexed audio entries: %1$d</string>
+    <string name="scanner_mediastore_new_library_rows">New library entries: %1$d</string>
+    <string name="scanner_mediastore_result_explanation">The index can include tracks already in your library or grouped by the selected matching mode.</string>
     <string name="scanner_progress_discovering">Discovering…</string>
     <string name="scanner_progress_processing">Processing…</string>
 	<string name="scanner_progress_scanning">Scanning…</string>
@@ -286,11 +300,20 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="dl_migrate_title">Migrate downloads to external storage…</string>
     <string name="dl_migrate_description">Move downloads from the app\'s internal storage to the device\'s external storage</string>
     <string name="dl_migrate_confirm">This will migrate ALL internal downloads to \"%s\", and this action cannot be undone. Continue?</string>
+    <string name="dl_verified_copy_title">Copy verified downloads…</string>
+    <string name="dl_verified_copy_description">Copy complete downloads to external storage and keep the internal originals.</string>
+    <string name="dl_verified_copy_confirm">Copy complete downloads to “%1$s”? Existing files are not overwritten. Internal originals and incomplete downloads stay where they are.</string>
+    <string name="dl_verified_copy_action">Copy</string>
+    <string name="dl_verified_copy_unavailable">Could not start copying. Internal downloads were not removed.</string>
+    <string name="dl_verified_copy_none">No complete internal downloads to copy.</string>
+    <string name="dl_verified_copy_result">Verified copies: %1$d. Already identical: %2$d. Not copied: %3$d (file conflicts: %4$d).</string>
     <string name="dl_main_path_title">Set external download folder…</string>
     <string name="dl_main_path_description">Select downloads storage location</string>
     <string name="dl_oobe_tooltip">Songs are download to the app\'s private internal storage. To download songs to the external storage, you need to choose a folder first. You can add, change or remove folders, or migrate Internal Downloads to External Downloads later in Settings.</string>
     <string name="dl_rescan_title">Rescan download folders…</string>
     <string name="dl_rescan_description">Update the database and refresh the download registry if any files or folders have changed</string>
+    <string name="dl_rescan_partial">Available download folders were checked. Files in unavailable folders were left unchanged.</string>
+    <string name="dl_rescan_unavailable">No download folders could be checked. Existing downloads were left unchanged.</string>
 	<string name="dl_rescan_confirm">Rescan all download folders now? This can take a few minutes depending on the size of your library.</string>
     <string name="dl_size_used_cache">Internal: %s used</string>
     <string name="dl_size_used_main">External: %s used</string>
@@ -302,6 +325,22 @@ while also allowing users to translate our app as well. New, specific strings to
         \n\nRescan download folders: Song downloads in the External Downloads and Extra Imports folders are NOT updated automatically. If you manually add, remove, or change files using a file explorer, you may need to rescan the download folders to update the app’s database. This option is available in the advanced section.
     </string>
     <string name="restart_to_apply_changes">An app restart is required for changes to take effect</string>
+    <string name="backup_restore_contents_limits">A backup includes your library and settings. Downloaded audio and Android folder access are not included.</string>
+    <string name="backup_completed_audio_separate">For completed downloads, use Copy verified downloads in Storage. Incomplete downloads are not exported.</string>
+    <string name="backup_save_checking">Saving and checking your backup…</string>
+    <string name="backup_save_verified">Backup saved and verified.</string>
+    <string name="backup_save_unverified">The backup was written, but could not be checked. Do not rely on it as your only copy.</string>
+    <string name="backup_save_different">The saved backup does not match the data written. Do not use this file to restore.</string>
+    <string name="backup_restore_checking">Checking the selected backup…</string>
+    <string name="backup_restore_applying">Restoring the reviewed backup…</string>
+    <string name="backup_restore_unavailable">This backup could not be verified. Your current library and settings were not changed.</string>
+    <string name="backup_restore_close">Close</string>
+    <string name="backup_restore_replace_not_merge">Restore replaces your current library, queues and listening history. It does not merge them.</string>
+    <string name="backup_restore_overview">Tracks: %1$d\nQueues: %2$d\nListening history entries: %3$d</string>
+    <string name="backup_restore_settings_replace">This backup will replace your current settings.</string>
+    <string name="backup_restore_settings_keep">This backup has no settings. Your current settings will be kept.</string>
+    <string name="backup_restore_schema">Compatible database version: %1$d</string>
+    <string name="backup_restore_excluded">Downloaded audio and Android folder access are not restored from this file.</string>
 
 <!-- Privacy settings -->
     <string name="pause_remote_listen_history">Pause sharing listen history with YouTube Music</string>
@@ -401,4 +440,108 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="move_to_folder">Move to folder</string>
     <string name="root_folder">All playlists</string>
     <string name="previous_folder">Previous folder</string>
+    <string name="artist_items_error_initial">Could not load this section. Try again.</string>
+    <string name="artist_items_error_more">Could not load the next page. Previously loaded items are preserved.</string>
+    <string name="artist_items_partial_initial">This page is incomplete. Available items are shown; section completeness is not confirmed.</string>
+    <string name="artist_items_partial_more">The next page is incomplete. Previously loaded items are preserved.</string>
+    <string name="artist_items_empty">No items are available in this section.</string>
+    <string name="artist_items_loaded_count">Items shown: %1$d</string>
+    <string name="artist_items_loading">Loading…</string>
+    <string name="artist_items_load_more">Load more</string>
+    <string name="artist_items_limit">The safety limit for this load has been reached. Shown items are preserved; this list may be incomplete.</string>
+    <string name="switch_queue">Switch queue</string>
+    <string name="lyrics_loading_now">Loading lyrics…</string>
+    <string name="lyrics_refreshing_now">Refreshing lyrics…</string>
+    <string name="copy_playlist_synchronized">Copy as a synchronized playlist</string>
+    <string name="copy_playlist_sync_description">Creates a new playlist in your YouTube Music account. The original is unchanged.</string>
+    <string name="copy_playlist_privacy_private">Private</string>
+    <string name="copy_playlist_privacy_unlisted">Unlisted</string>
+    <string name="copy_playlist_privacy_public">Public</string>
+    <string name="copy_playlist_sync_unresolved">The outcome is not confirmed. Check the existing copy before trying again. A new playlist will not be created automatically.</string>
+    <string name="copy_playlist_sync_check">Check existing copy</string>
+    <string name="artist_items_scope_notice">Availability depends on your region and account. This section does not represent the entire artist catalog.</string>
+    <string name="artist_items_context_changed">Your region or account has changed. Reload this section to continue.</string>
+    <string name="transfer_foreign_scope">Import from %1$s. Only supported data is added. Settings, accounts, lyrics, and audio files are not imported.</string>
+    <string name="transfer_foreign_tracks">Tracks and likes</string>
+    <string name="transfer_foreign_playlists">Playlists and their tracks</string>
+    <string name="transfer_foreign_history">Import listening history</string>
+    <string name="transfer_foreign_history_review">History records found: %1$d\nCan be added if history is selected: %2$d\nAlready imported: %3$d\nWithout a matching track in this selection: %4$d\nRepeated records in the file: %5$d</string>
+    <string name="transfer_foreign_history_changed">No longer eligible after review: %1$d</string>
+    <string name="transfer_foreign_result_title">Import result</string>
+    <string name="download_management_title">Manage downloads</string>
+    <string name="download_management_pause">Pause</string>
+    <string name="download_management_resume">Resume</string>
+    <string name="download_management_pause_all">Pause all</string>
+    <string name="download_management_resume_all">Resume all</string>
+    <string name="download_management_retry_failed">Retry failed</string>
+    <string name="download_management_queued">Queued</string>
+    <string name="download_management_paused">Paused</string>
+    <string name="download_management_failed">Failed</string>
+    <string name="media_source_failure_timeout">The audio source timed out.</string>
+    <string name="media_source_failure_connection">Could not connect to the audio source.</string>
+    <string name="media_source_failure_restricted">Access to the audio source was restricted for this attempt.</string>
+    <string name="media_source_failure_storage_full">Not enough storage space.</string>
+    <string name="media_source_failure_http_response">The audio source returned an HTTP error.</string>
+    <string name="media_source_failure_no_stream">No playable audio stream was confirmed.</string>
+    <string name="download_management_stopped">Stopped</string>
+    <string name="download_management_unavailable">Unavailable</string>
+    <string name="download_management_finish">Finish download</string>
+    <string name="download_management_empty">No downloads here</string>
+    <string name="download_management_count">%1$d of %2$d tracks downloaded</string>
+
+
+
+
+    <string name="transfer_foreign_scope_manual">Import from %1$s. Manual lyrics are optional; existing lyrics will not be replaced. Settings, accounts and audio are not imported.</string>
+    <string name="transfer_foreign_manual">Manual lyrics: %1$d available, %2$d skipped</string>
+    <string name="transfer_foreign_manual_result">Manual lyrics: %1$d added, %2$d skipped</string>
+    <string name="local_play_file_unavailable">This local audio file is missing, empty, or unreadable.</string>
+    <string name="local_play_no_readable_files">No readable local audio files were found.</string>
+    <string name="local_play_readiness_failed">Could not check the local audio files.</string>
+    <string name="select_all_visible">Select all visible songs</string>
+    <string name="clear_selection">Clear selection</string>
+    <string name="close_selection">Close selection</string>
+
+    <string name="app_playlist_bookmark_label">Saved link</string>
+    <string name="app_playlist_bookmark_not_saved">Not saved in this library</string>
+    <string name="app_playlist_bookmark_explanation">This is a link to the source playlist, not a local copy.</string>
+    <string name="app_playlist_bookmark_empty">No track list is saved on this device.</string>
+    <string name="app_playlist_bookmark_snapshot">Saved track list: %1$d. This does not indicate downloaded audio.</string>
+    <string name="app_playlist_bookmark_open">Open playlist online</string>
+    <string name="app_playlist_bookmark_offline">Connect to the internet to open the source playlist.</string>
+    <string name="app_playlist_bookmark_remove">Remove saved link</string>
+    <string name="app_playlist_bookmark_remove_confirm">Remove “%1$s” from this app’s library? The source playlist, saved track list, and downloads are kept.</string>
+    <string name="app_playlist_bookmark_remove_action">Remove link</string>
+    <string name="app_playlist_bookmark_changed">The saved link changed. Open it again before making changes.</string>
+    <string name="app_playlist_bookmark_failed">Could not change the saved link.</string>
+    <string name="app_playlist_bookmark_back">Back</string>
+    <string name="app_playlist_bookmark_options">Saved link options</string>
+
+    <string name="transfer_import_link_scope">Playlists from an online source are only imported as local copies. Matching links already in this library are not changed.</string>
+    <string name="transfer_import_playlist_result">Local playlists created: %1$d • Existing local playlists: %2$d • Existing links unchanged: %3$d</string>
+    <string name="local_search_failed">Could not search local files.</string>
+    <string name="local_search_close">Close local search</string>
+    <string name="lyrics_menu_actions">Lyrics menu</string>
+    <string name="lyrics_menu_local_source">Local file displayed. Edits are saved in the app; the file will not change.</string>
+    <string name="lyrics_menu_stored_source">Saved app text is displayed.</string>
+    <string name="lyrics_menu_no_stored_source">No saved app text is displayed.</string>
+    <string name="lyrics_mutation_saved">Text saved in the app.</string>
+    <string name="lyrics_mutation_saved_local">Text saved in the app. The local file remains the preferred displayed source.</string>
+    <string name="lyrics_mutation_deleted">Saved app text deleted. Local files are unchanged.</string>
+    <string name="lyrics_mutation_unchanged">No changes were made.</string>
+    <string name="lyrics_mutation_stale">The text or track changed while this window was open. Nothing was changed. Open the menu again.</string>
+    <string name="lyrics_mutation_invalid">No valid saved text or edit was selected. Nothing was changed.</string>
+    <string name="lyrics_mutation_failed">Could not finish the text change. Please try again.</string>
+    <string name="lyrics_track_tuning">Track lyrics settings</string>
+    <string name="lyrics_track_source_description">Prefer a source for this track. If it is unavailable, the other available text can be shown.</string>
+    <string name="lyrics_track_source_global">Use global preference</string>
+    <string name="lyrics_track_source_local">Local file first</string>
+    <string name="lyrics_track_source_saved">Saved app text first</string>
+    <string name="lyrics_track_offset_ms">Timing correction (ms)</string>
+    <string name="lyrics_track_offset_description">Positive values show lyrics earlier; negative values show them later. Range: -10000 to 10000 ms. Only lyrics timing changes.</string>
+    <string name="lyrics_track_offset_unavailable">The displayed text has no timing. Choose synced text to adjust it, or reset the saved offset.</string>
+    <string name="lyrics_track_offset_reset">Reset timing</string>
+    <string name="lyrics_track_saved">Track lyrics settings saved.</string>
+    <string name="lyrics_track_invalid">These track lyrics settings cannot be safely changed.</string>
+    <string name="lyrics_track_limit">Too many per-track lyrics settings. Reset an existing track setting first.</string>
 </resources>

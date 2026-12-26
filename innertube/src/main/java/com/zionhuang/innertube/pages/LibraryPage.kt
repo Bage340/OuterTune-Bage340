@@ -42,7 +42,16 @@ data class LibraryPage(
                 (if (contents.musicShelfContinuation != null) 1 else 0) == 1) {
                 "Missing or ambiguous library continuation container"
             }
-            val parsed = contents.gridContinuation?.let { parseGrid(it.items, it.continuations) }
+            val parsed = contents.gridContinuation?.let {
+                val items = it.items
+                if (items == null) {
+                    // MichaelCommitsAt3AM/outertune 686e01f58d8af206c3d9778ea41f6bc15de3380f
+                    // showed terminal grids without rows. Require an explicit terminal marker;
+                    // a missing marker or any token with missing rows cannot authorize a merge.
+                    LibraryPage(emptyList(), parseContinuation(it.continuations).token,
+                        snapshotComplete = it.continuations?.isEmpty() == true)
+                } else parseGrid(items, it.continuations)
+            }
                 ?: parseShelf(requireNotNull(contents.musicShelfContinuation))
             return LibraryContinuationPage(
                 items = parsed.items,
@@ -256,10 +265,10 @@ data class LibraryPage(
 
             if (runs != null) {
                 for (run in runs) {
-                    if (run.navigationEndpoint != null) {
+                    if (run.navigationEndpoint != null && run.text.isNotBlank()) {
                         artists.add(
                             Artist(
-                                id = run.navigationEndpoint.browseEndpoint?.browseId!!,
+                                id = run.navigationEndpoint.browseEndpoint?.browseId?.takeIf { it.isNotBlank() },
                                 name = run.text
                             )
                         )

@@ -18,8 +18,18 @@ data class QueueEntity(
     @ColumnInfo(name = "index", defaultValue = 0.toString())
     val index: Int, // order of queue
     val playlistId: String? = null,
+    @ColumnInfo(defaultValue = "0")
+    val isActive: Boolean = false,
 ) {
     companion object {
         fun generateQueueId() = RandomStringUtils.insecure().next(8, false, true).toLong()
+
+        internal fun generateQueueId(occupiedIds: Set<Long>, candidate: Long = generateQueueId()): Long {
+            var available = candidate
+            while (available in occupiedIds) {
+                available = if (available == Long.MAX_VALUE) Long.MIN_VALUE else available + 1
+            }
+            return available
+        }
     }
 }

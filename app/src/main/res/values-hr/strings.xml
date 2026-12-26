@@ -293,6 +293,12 @@
     <string name="playlist_library_empty">Na ovom popisu nema pjesama za dodavanje.</string>
     <string name="playlist_library_failed">Pjesme s popisa nije moguće dodati u zbirku.</string>
     <string name="playlist_library_in_progress">Dodavanje pjesama s popisa u zbirku…</string>
+    <string name="playlist_add_progress">Dodano je %1$d od %2$d pjesama</string>
+    <string name="playlist_add_preparing">Priprema pjesama…</string>
+    <string name="playlist_add_reconciling">Provjera promjena popisa za reprodukciju…</string>
+    <string name="playlist_add_failed">Dodavanje je zaustavljeno. Potvrđene pjesme su zadržane; provjerite popis za reprodukciju prije ponovnog pokušaja.</string>
+    <string name="playlist_add_reconciliation_failed">Nije moguće provjeriti popis za reprodukciju. Sinkronizirajte ga prije ponovnog dodavanja.</string>
+    <string name="playlist_add_busy">Ovaj popis za reprodukciju već se ažurira.</string>
     <string name="download_parallelism_title">Paralelna preuzimanja</string>
     <string name="download_parallelism_description">Preuzmite do 3 pjesme istovremeno. Više preuzimanja može povećati broj mrežnih pogrešaka.</string>
     <string name="download_shared_directory_warning">Koristite različite mape za preuzimanje za stabilnu i probnu verziju kako obje aplikacije ne bi pisale u iste datoteke.</string>
@@ -307,4 +313,18 @@
     <string name="transfer_exported">Izvoz je dovršen</string>
     <string name="transfer_imported">Uvezeno novih pjesama: %1$d; stavki popisa za reprodukciju: %2$d</string>
     <string name="transfer_failed">Prijenos nije uspio</string>
+    <string name="playback_witness_title">Provjera audiotoka</string>
+    <string name="playback_witness_start">Pokreni provjeru</string>
+    <string name="playback_witness_stop">Zaustavi provjeru</string>
+    <string name="playback_witness_waiting">Čekanje novih audiopodataka…</string>
+    <string name="playback_witness_no_proof">Nema potvrđenih audiobajtova s mreže</string>
+    <string name="playback_witness_bytes">Potvrđeni zvuk s mreže: %1$d bajtova</string>
+    <string name="download_cache_check">Provjeri predmemoriju preuzimanja</string>
+    <string name="download_cache_checking">Čitanje lokalne predmemorije…</string>
+    <string name="download_cache_complete">Potpuna pokrivenost predmemorijom</string>
+    <string name="download_cache_partial">Djelomična pokrivenost predmemorijom</string>
+    <string name="download_cache_unstable">Predmemorija preuzimanja promijenila se tijekom provjere</string>
+    <string name="download_cache_unknown">Predmemoriju preuzimanja nije moguće provjeriti</string>
+    <string name="download_cache_limit">Predmemorija preuzimanja prelazi ograničenje provjere</string>
+    <string name="download_cache_witness">%1$d od %2$d bajtova u %3$d raspona\nSHA-256: %4$s</string>
 </resources>

@@ -58,6 +58,7 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 import javax.inject.Inject
@@ -511,74 +512,64 @@ class SyncUtils @Inject constructor(
             if (SYNC_DEBUG) Log.i(TAG, "Library playlist synchronization started")
 
             // Get remote and local playlists
-            YouTube.library("FEmusic_liked_playlists").completed().onSuccess { page ->
-                if (!context.isInternetConnected()) {
-                    return
-                }
+            playlistTargetOperations.withTarget(REMOTE_PLAYLIST_LIBRARY_TARGET) {
+                YouTube.library("FEmusic_liked_playlists").completed().onSuccess { page ->
+                    if (!context.isInternetConnected()) {
+                        return@withTarget
+                    }
 
-                val remotePlaylists = page.items.filterIsInstance<PlaylistItem>()
-                    .filterNot { it.id == "LM" || it.id == "SE" }
-                    .reversed()
+                    val remotePlaylists = page.items.filterIsInstance<PlaylistItem>()
+                        .filterNot { it.id == "LM" || it.id == "SE" }
+                        .reversed()
 
-                val localPlaylists = database.playlistInLibraryAsc().first()
-
-                if (checkOverwrite(SyncConflictResolution.OVERWRITE_WITH_REMOTE)) {
-                    // Identify playlists to remove
-                    val playlistsToRemove = localPlaylists
-                        .filterNot { it.playlist.isLocal }
-                        .filterNot { it.playlist.browseId == null }
-                        .filterNot { localPlaylist -> remotePlaylists.any { it.id == localPlaylist.playlist.browseId } }
-
-                    // Remove playlists from the database
-                    runBlocking {
-                        playlistsToRemove.forEach { playlist ->
-                            launch(Dispatchers.IO) {
-                                database.update(playlist.playlist.localToggleLike())
-                            }
+                    if (checkOverwrite(SyncConflictResolution.OVERWRITE_WITH_REMOTE)) {
+                        withContext(Dispatchers.IO) {
+                            database.removeMissingRemotePlaylistBookmarks(remotePlaylists.map { it.id })
                         }
                     }
-                }
 
-                // Add or update playlists in the database
-                runBlocking {
-                    remotePlaylists.forEach { remotePlaylist ->
-                        launch(Dispatchers.IO) {
-                            // forcefully assign isEditable. These playlists are at mercy of YouTube
-                            var localPlaylist =
-                                localPlaylists.find { remotePlaylist.id == it.playlist.browseId }?.playlist
-                                    ?.copy(isEditable = remotePlaylist.isEditable)
-                            if (localPlaylist == null) {
-                                localPlaylist = PlaylistEntity(
-                                    name = remotePlaylist.title,
-                                    browseId = remotePlaylist.id,
-                                    isEditable = remotePlaylist.isEditable,
-                                    bookmarkedAt = LocalDateTime.now(),
-                                    thumbnailUrl = remotePlaylist.thumbnail,
-                                    remoteSongCount = remotePlaylist.songCountText?.let {
-                                        Regex("""\d+""").find(it)?.value?.toIntOrNull()
-                                    },
-                                    playEndpointParams = remotePlaylist.playEndpoint?.params,
-                                    shuffleEndpointParams = remotePlaylist.shuffleEndpoint?.params,
-                                    radioEndpointParams = remotePlaylist.radioEndpoint?.params
-                                )
-                                database.insert(localPlaylist)
-                            } else {
-                                database.update(localPlaylist, remotePlaylist)
-                            }
+                    // Add or update playlists in the database
+                    runBlocking {
+                        remotePlaylists.forEach { remotePlaylist ->
+                            launch(Dispatchers.IO) {
+                                // forcefully assign isEditable. These playlists are at mercy of YouTube
+                                var localPlaylist =
+                                    database.playlistByBrowseId(remotePlaylist.id).firstOrNull()?.playlist
+                                        ?.copy(isEditable = remotePlaylist.isEditable)
+                                if (localPlaylist == null) {
+                                    localPlaylist = PlaylistEntity(
+                                        name = remotePlaylist.title,
+                                        browseId = remotePlaylist.id,
+                                        isEditable = remotePlaylist.isEditable,
+                                        bookmarkedAt = LocalDateTime.now(),
+                                        thumbnailUrl = remotePlaylist.thumbnail,
+                                        remoteSongCount = remotePlaylist.songCountText?.let {
+                                            Regex("""\d+""").find(it)?.value?.toIntOrNull()
+                                        },
+                                        playEndpointParams = remotePlaylist.playEndpoint?.params,
+                                        shuffleEndpointParams = remotePlaylist.shuffleEndpoint?.params,
+                                        radioEndpointParams = remotePlaylist.radioEndpoint?.params
+                                    )
+                                    database.insert(localPlaylist)
+                                } else {
+                                    database.update(localPlaylist, remotePlaylist)
+                                    database.restoreRemotePlaylistBookmark(localPlaylist.id, LocalDateTime.now())
+                                }
 
-                            // Fetch the playlist again after potential insertion/update
-                            val updatedPlaylist =
-                                database.playlistByBrowseId(remotePlaylist.id).firstOrNull()
-                            updatedPlaylist?.let {
-                                val playlistSongMaps = database.songMapsToPlaylist(updatedPlaylist.id)
-                                if (updatedPlaylist.playlist.isEditable || playlistSongMaps.isNotEmpty()) {
-                                    syncPlaylist(remotePlaylist.id, updatedPlaylist.id)
+                                // Fetch the playlist again after potential insertion/update
+                                val updatedPlaylist =
+                                    database.playlistByBrowseId(remotePlaylist.id).firstOrNull()
+                                updatedPlaylist?.let {
+                                    val playlistSongMaps = database.songMapsToPlaylist(updatedPlaylist.id)
+                                    if (updatedPlaylist.playlist.isEditable || playlistSongMaps.isNotEmpty()) {
+                                        syncPlaylist(remotePlaylist.id, updatedPlaylist.id)
+                                    }
                                 }
                             }
                         }
                     }
+                    synced = true
                 }
-                synced = true
             }
         } finally {
             _isSyncingRemotePlaylists.value = false
@@ -596,13 +587,14 @@ class SyncUtils @Inject constructor(
         if (!context.isInternetConnected()) {
             return false
         }
-        val result = YouTube.playlist(browseId).completed()
-        result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
-        val playlistPage = result.getOrNull() ?: return false
-        if (!context.isInternetConnected()) {
-            return false
-        }
-        return database.replaceSyncedPlaylist(playlistId, playlistPage)
+        return database.syncPlaylistSnapshot(browseId, playlistId,
+            fetch = {
+                val result = YouTube.playlist(browseId.removePrefix("VL")).completed()
+                result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+                result.getOrNull()
+            },
+            canApply = { context.isInternetConnected() },
+        )
     }
 
     suspend fun syncRecentActivity(bypass: Boolean = false) {

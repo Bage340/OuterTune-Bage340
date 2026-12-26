@@ -236,6 +236,12 @@
     <string name="playlist_library_empty">У гэтым плэйлісце няма песень для дадання.</string>
     <string name="playlist_library_failed">Не ўдалося дадаць песні з плэйліста ў бібліятэку.</string>
     <string name="playlist_library_in_progress">Даданне песень з плэйліста ў бібліятэку…</string>
+    <string name="playlist_add_progress">Дададзена %1$d з %2$d песень</string>
+    <string name="playlist_add_preparing">Падрыхтоўка песень…</string>
+    <string name="playlist_add_reconciling">Праверка змяненняў плэйліста…</string>
+    <string name="playlist_add_failed">Дадаванне спынена. Пацверджаныя песні захаваныя; праверце плэйліст перад паўторнай спробай.</string>
+    <string name="playlist_add_reconciliation_failed">Не ўдалося праверыць плэйліст. Сінхранізуйце яго перад паўторным дадаваннем.</string>
+    <string name="playlist_add_busy">Гэты плэйліст ужо абнаўляецца.</string>
     <string name="download_parallelism_title">Паралельныя спампоўванні</string>
     <string name="download_parallelism_description">Спампоўвайце да 3 песень адначасова. Большая колькасць можа павялічыць колькасць памылак сеткі.</string>
     <string name="download_shared_directory_warning">Выкарыстоўвайце розныя папкі спамповак для стабільнай і папярэдняй версій, каб абедзве праграмы не запісвалі файлы ў адну папку.</string>
@@ -250,4 +256,18 @@
     <string name="transfer_exported">Экспарт завершаны</string>
     <string name="transfer_imported">Імпартавана новых трэкаў: %1$d; запісаў плэйлістаў: %2$d</string>
     <string name="transfer_failed">Памылка перадачы</string>
+    <string name="playback_witness_title">Праверка аўдыяплыні</string>
+    <string name="playback_witness_start">Пачаць праверку</string>
+    <string name="playback_witness_stop">Спыніць праверку</string>
+    <string name="playback_witness_waiting">Чаканне новых аўдыяданых…</string>
+    <string name="playback_witness_no_proof">Аўдыябайты з сеткі не пацверджаны</string>
+    <string name="playback_witness_bytes">Пацверджана аўдыя з сеткі, байтаў: %1$d</string>
+    <string name="download_cache_check">Праверыць кэш спампоўкі</string>
+    <string name="download_cache_checking">Чытанне лакальнага кэша…</string>
+    <string name="download_cache_complete">Поўнае пакрыццё кэшам</string>
+    <string name="download_cache_partial">Частковае пакрыццё кэшам</string>
+    <string name="download_cache_unstable">Кэш спампоўкі змяніўся падчас праверкі</string>
+    <string name="download_cache_unknown">Не ўдалося праверыць кэш спампоўкі</string>
+    <string name="download_cache_limit">Кэш спампоўкі перавышае ліміт праверкі</string>
+    <string name="download_cache_witness">%1$d з %2$d байтаў у %3$d дыяпазонах\nSHA-256: %4$s</string>
 </resources>

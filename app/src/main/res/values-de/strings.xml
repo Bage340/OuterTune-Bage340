@@ -284,6 +284,12 @@
     <string name="playlist_library_empty">Diese Playlist enthält keine Titel zum Hinzufügen.</string>
     <string name="playlist_library_failed">Die Titel der Playlist konnten nicht zur Bibliothek hinzugefügt werden.</string>
     <string name="playlist_library_in_progress">Titel der Playlist werden zur Bibliothek hinzugefügt…</string>
+    <string name="playlist_add_progress">%1$d von %2$d Titeln hinzugefügt</string>
+    <string name="playlist_add_preparing">Titel werden vorbereitet…</string>
+    <string name="playlist_add_reconciling">Änderungen an der Playlist werden geprüft…</string>
+    <string name="playlist_add_failed">Hinzufügen gestoppt. Bestätigte Titel wurden beibehalten; prüfe die Playlist, bevor du es erneut versuchst.</string>
+    <string name="playlist_add_reconciliation_failed">Die Playlist konnte nicht geprüft werden. Synchronisiere sie, bevor du erneut Titel hinzufügst.</string>
+    <string name="playlist_add_busy">Diese Playlist wird bereits aktualisiert.</string>
     <string name="download_parallelism_title">Parallele Downloads</string>
     <string name="download_parallelism_description">Lade bis zu 3 Songs gleichzeitig herunter. Bei mehr Downloads können Netzwerkfehler zunehmen.</string>
     <string name="download_shared_directory_warning">Verwende für Stable und Preview unterschiedliche Downloadordner, damit beide Apps nicht in dieselben Dateien schreiben.</string>
@@ -298,4 +304,18 @@
     <string name="transfer_exported">Export abgeschlossen</string>
     <string name="transfer_imported">%1$d neue Titel und %2$d Playlist-Einträge importiert</string>
     <string name="transfer_failed">Übertragung fehlgeschlagen</string>
+    <string name="playback_witness_title">Audiostream prüfen</string>
+    <string name="playback_witness_start">Prüfung starten</string>
+    <string name="playback_witness_stop">Prüfung beenden</string>
+    <string name="playback_witness_waiting">Warten auf neue Audiodaten…</string>
+    <string name="playback_witness_no_proof">Keine bestätigten Audiobytes aus dem Netzwerk</string>
+    <string name="playback_witness_bytes">Bestätigte Audiodaten aus dem Netzwerk: %1$d Bytes</string>
+    <string name="download_cache_check">Download-Cache prüfen</string>
+    <string name="download_cache_checking">Lokaler Cache wird gelesen…</string>
+    <string name="download_cache_complete">Vollständig im Cache vorhanden</string>
+    <string name="download_cache_partial">Teilweise im Cache vorhanden</string>
+    <string name="download_cache_unstable">Der Download-Cache hat sich während der Prüfung geändert</string>
+    <string name="download_cache_unknown">Der Download-Cache konnte nicht überprüft werden</string>
+    <string name="download_cache_limit">Der Download-Cache überschreitet das Prüflimit</string>
+    <string name="download_cache_witness">%1$d von %2$d Bytes in %3$d Bereichen\nSHA-256: %4$s</string>
 </resources>

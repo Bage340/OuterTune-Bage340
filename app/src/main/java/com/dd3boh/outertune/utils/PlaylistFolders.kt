@@ -92,6 +92,21 @@ object PlaylistFolders {
         )
     }
 
+    /** Display the deepest existing page, including a visible legacy ancestor of a real folder. */
+    fun existingPage(requested: String, folderPaths: Collection<String>): String {
+        var path = canonical(requested)
+        while (path != ROOT) {
+            resolve(path, folderPaths)?.let { return it }
+            if (folderPaths.any { contains(path, it) }) return path
+            path = parent(path)
+        }
+        return ROOT
+    }
+
+    /** Do not use a result left over from the previous navigation request as a new form owner. */
+    internal fun ownsPage(origin: String, rendered: String?, renderedRequest: String?, currentRequest: String): Boolean =
+        rendered != null && renderedRequest == currentRequest && same(rendered, origin)
+
     fun pathAfterDelete(path: String, deletedFolder: String): String {
         val source = canonical(deletedFolder)
         val current = canonical(path)

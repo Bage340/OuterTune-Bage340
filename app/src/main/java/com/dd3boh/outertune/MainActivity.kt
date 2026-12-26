@@ -11,7 +11,9 @@ package com.dd3boh.outertune
 
 import android.annotation.SuppressLint
 import android.app.NotificationManager
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
@@ -42,6 +44,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -60,6 +63,8 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -75,6 +80,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -86,7 +92,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
@@ -98,8 +106,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEach
 import androidx.core.net.toUri
-import androidx.core.util.Consumer
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavType
@@ -130,19 +139,26 @@ import com.dd3boh.outertune.constants.OobeStatusKey
 import com.dd3boh.outertune.constants.PureBlackKey
 import com.dd3boh.outertune.constants.SlimNavBarKey
 import com.dd3boh.outertune.db.MusicDatabase
+import com.dd3boh.outertune.extensions.supportsWideScreen
 import com.dd3boh.outertune.extensions.tabMode
 import com.dd3boh.outertune.playback.DownloadUtil
 import com.dd3boh.outertune.playback.MediaControllerViewModel
 import com.dd3boh.outertune.playback.MusicService
 import com.dd3boh.outertune.playback.PlayerConnection
+import com.dd3boh.outertune.transfer.LibraryExportTask
+import com.dd3boh.outertune.transfer.TransferFormat
 import com.dd3boh.outertune.ui.component.rememberBottomSheetState
 import com.dd3boh.outertune.ui.component.shimmer.ShimmerTheme
+import com.dd3boh.outertune.ui.dialog.LibraryExportHost
+import com.dd3boh.outertune.ui.dialog.LocalLibraryExport
 import com.dd3boh.outertune.ui.menu.BottomSheetMenu
 import com.dd3boh.outertune.ui.menu.MenuState
 import com.dd3boh.outertune.ui.player.BottomSheetPlayer
 import com.dd3boh.outertune.ui.player.KeepScreenOnEffect
 import com.dd3boh.outertune.ui.player.LocalKeepScreenOnRequestState
 import com.dd3boh.outertune.ui.player.rememberKeepScreenOnRequestState
+import com.dd3boh.outertune.ui.player.useExpandedPlayerNotice
+import com.dd3boh.outertune.ui.player.usesPhoneLandscapePlayer
 import com.dd3boh.outertune.ui.screens.AccountScreen
 import com.dd3boh.outertune.ui.screens.AlbumScreen
 import com.dd3boh.outertune.ui.screens.BrowseScreen
@@ -186,6 +202,7 @@ import com.dd3boh.outertune.ui.screens.settings.PlayerSettings
 import com.dd3boh.outertune.ui.screens.settings.PrivacySettings
 import com.dd3boh.outertune.ui.screens.settings.SettingsScreen
 import com.dd3boh.outertune.ui.screens.settings.StorageSettings
+import com.dd3boh.outertune.ui.screens.DownloadManagementScreen
 import com.dd3boh.outertune.ui.theme.DefaultThemeColor
 import com.dd3boh.outertune.ui.theme.OuterTuneTheme
 import com.dd3boh.outertune.ui.utils.appBarScrollBehavior
@@ -196,8 +213,10 @@ import com.dd3boh.outertune.utils.SyncUtils
 import com.dd3boh.outertune.utils.lmScannerCoroutine
 import com.dd3boh.outertune.utils.rememberEnumPreference
 import com.dd3boh.outertune.utils.rememberPreference
+import com.dd3boh.outertune.viewmodels.LibraryExportViewModel
 import com.valentinilk.shimmer.LocalShimmerTheme
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -221,8 +240,11 @@ class MainActivity : ComponentActivity() {
     lateinit var connectivityObserver: NetworkConnectivityObserver
 
     private var playerConnection by mutableStateOf<PlayerConnection?>(null)
+    private var externalMusicIntent by mutableStateOf<Intent?>(null)
+    private var externalMusicIntentGeneration = 0L
 
     val controllerViewModel: MediaControllerViewModel by viewModels()
+    private val libraryExportViewModel: LibraryExportViewModel by viewModels()
 
     // storage permission helpers
     val permissionLauncher =
@@ -234,6 +256,34 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+    // Register in the same order on every activity instance, even if the source menu is gone.
+    private val saveLibraryJson = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {
+        libraryExportViewModel.receive(TransferFormat.JSON, it)
+    }
+    private val saveLibraryCsv = registerForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) {
+        libraryExportViewModel.receive(TransferFormat.CSV, it)
+    }
+    private val saveLibraryM3u = registerForActivityResult(ActivityResultContracts.CreateDocument("audio/x-mpegurl")) {
+        libraryExportViewModel.receive(TransferFormat.M3U8, it)
+    }
+
+    private fun launchLibraryExport(task: LibraryExportTask) {
+        val launcher = when (task.format) {
+            TransferFormat.JSON -> saveLibraryJson
+            TransferFormat.CSV -> saveLibraryCsv
+            TransferFormat.M3U8 -> saveLibraryM3u
+        }
+        try {
+            launcher.launch(task.suggestedFileName)
+        } catch (_: ActivityNotFoundException) {
+            libraryExportViewModel.launchFailed(task)
+        } catch (_: SecurityException) {
+            libraryExportViewModel.launchFailed(task)
+        } catch (_: IllegalStateException) {
+            libraryExportViewModel.launchFailed(task)
+        }
+    }
+
     override fun onDestroy() {
         if (UI_DEBUG) Log.i(MAIN_TAG, "onDestroy() called. isFinishing = $isFinishing")
         try {
@@ -242,24 +292,52 @@ class MainActivity : ComponentActivity() {
             // lol
         }
         // https://github.com/androidx/media/issues/805
-        if (Build.VERSION.SDK_INT == Build.VERSION_CODES.UPSIDE_DOWN_CAKE && (playerConnection?.player?.playWhenReady != true || playerConnection?.player?.mediaItemCount == 0)) {
+        // An intentionally detached UI no longer knows whether the service is playing.
+        // Never cancel its notification merely because the UI connection is absent.
+        val attachedPlayer = playerConnection?.player
+        if (Build.VERSION.SDK_INT == Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+            attachedPlayer != null && (!attachedPlayer.playWhenReady || attachedPlayer.mediaItemCount == 0)
+        ) {
             val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
             nm.cancel(MusicService.NOTIFICATION_ID)
         }
         lifecycle.removeObserver(controllerViewModel)
+        playerConnection?.dispose()
         playerConnection = null
 
         super.onDestroy()
+    }
+
+    private fun enqueueExternalMusicIntent(intent: Intent) {
+        val uri = intent.data ?: intent.getStringExtra(Intent.EXTRA_TEXT)?.toUri() ?: return
+        if (!isMusicLink(uri)) return
+        externalMusicIntentGeneration += 1
+        externalMusicIntent = intent
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        enqueueExternalMusicIntent(intent)
     }
 
     @SuppressLint("UnusedBoxWithConstraintsScope")
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) enqueueExternalMusicIntent(intent)
         lifecycle.addObserver(controllerViewModel)
-        lifecycleScope.launch { accountImageFetcher.fetchOnce() }
-        controllerViewModel.addControllerCallback(lifecycle) { controller, _ ->
-            playerConnection = PlayerConnection(controllerViewModel, database)
+        if (!BuildConfig.P0_ISOLATED_DIAGNOSTIC) lifecycleScope.launch { accountImageFetcher.fetchOnce() }
+        controllerViewModel.addControllerCallback(lifecycle) { _, controllerLifecycle ->
+            playerConnection?.dispose()
+            val connection = PlayerConnection(controllerViewModel, database)
+            playerConnection = connection
+            controllerLifecycle.addObserver(object : DefaultLifecycleObserver {
+                override fun onDestroy(owner: LifecycleOwner) {
+                    // A late old lifecycle must never clear the current connection.
+                    if (playerConnection === connection) playerConnection = null
+                    connection.dispose()
+                }
+            })
         }
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
@@ -270,6 +348,27 @@ class MainActivity : ComponentActivity() {
             val coroutineScope = rememberCoroutineScope()
             val haptic = LocalHapticFeedback.current
             val snackbarHostState = remember { SnackbarHostState() }
+            val exactMusicLinkNotice = if (BuildConfig.FLAVOR.startsWith("preview")) {
+                rememberSaveable(saver = ExactMusicLinkNoticeSaver) { ExactMusicLinkNoticeState() }
+            } else null
+            val playerForLocalNotice = playerConnection
+            LaunchedEffect(playerForLocalNotice, snackbarHostState) {
+                playerForLocalNotice?.localResumeRejected?.collectLatest {
+                    snackbarHostState.showSnackbar(
+                        getString(R.string.local_play_file_unavailable),
+                        withDismissAction = true,
+                        duration = SnackbarDuration.Short,
+                    )
+                }
+            }
+            // Move the one host rather than restarting its dismissal timeout at each outlet.
+            val appNoticeHost = remember(snackbarHostState) {
+                movableContentOf { hostModifier: Modifier, noticeModifier: Modifier ->
+                    SnackbarHost(hostState = snackbarHostState, modifier = hostModifier) { data ->
+                        Snackbar(snackbarData = data, modifier = noticeModifier)
+                    }
+                }
+            }
 
             val enableDynamicTheme by rememberPreference(DynamicThemeKey, defaultValue = true)
             val customTheme by rememberPreference(CustomThemeKey, defaultValue = false)
@@ -291,7 +390,9 @@ class MainActivity : ComponentActivity() {
             }
 
 
-            val (oobeStatus) = rememberPreference(OobeStatusKey, defaultValue = 0)
+            val storedOobeStatus by rememberPreference(OobeStatusKey, defaultValue = 0)
+            // Start the disposable guest profile without setup prompts, account import or media access.
+            val oobeStatus = if (BuildConfig.P0_ISOLATED_DIAGNOSTIC) OOBE_VERSION else storedOobeStatus
 
             var filter by rememberEnumPreference(LibraryFilterKey, Screens.LibraryFilter.ALL)
             val (slimNav) = rememberPreference(SlimNavBarKey, defaultValue = false)
@@ -308,6 +409,7 @@ class MainActivity : ComponentActivity() {
 
 
             LaunchedEffect(Unit) {
+                if (BuildConfig.P0_ISOLATED_DIAGNOSTIC) return@LaunchedEffect
                 // local media & download folders auto scan
                 coroutineScope.launch(lmScannerCoroutine) {
                     scanInit(
@@ -341,6 +443,7 @@ class MainActivity : ComponentActivity() {
                 customThemeColor = Color(customThemeColorArgb),
             ) {
                 if (UI_DEBUG) Log.v(MAIN_TAG, "RC-2.1")
+                exactMusicLinkNotice?.let { ExactMusicLinkNoticeDialog(it) }
                 val density = LocalDensity.current
                 val windowsInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
                 val bottomInset = with(density) { windowsInsets.getBottom(density).toDp() }
@@ -388,6 +491,17 @@ class MainActivity : ComponentActivity() {
                         collapsedBound = bottomInset + MiniPlayerHeight + getNavPadding(),
                         expandedBound = maxHeight,
                     )
+                    val hasBottomSheetPlayer =
+                        oobeStatus >= OOBE_VERSION && !navigationItems.contains(Screens.Player)
+                    val noticeInExpandedPlayer = useExpandedPlayerNotice(
+                        landscapePlayer = usesPhoneLandscapePlayer(
+                            landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE,
+                            tabletMode = tabMode,
+                            wideEnough = this@MainActivity.supportsWideScreen(),
+                        ),
+                        hasSheetPlayer = hasBottomSheetPlayer && playerConnection != null,
+                        playerBodyShown = !playerBottomSheetState.isCollapsed,
+                    )
 
                     val playerAwareWindowInsets =
                         remember(
@@ -425,23 +539,19 @@ class MainActivity : ComponentActivity() {
                     )
 
 
-                    DisposableEffect(Unit) {
-                        val listener = Consumer<Intent> { intent ->
-                            val uri =
-                                intent.data ?: intent.extras?.getString(Intent.EXTRA_TEXT)?.toUri()
-                                ?: return@Consumer
-                            youtubeNavigator(
-                                this@MainActivity,
-                                navController,
-                                coroutineScope,
-                                playerConnection,
-                                snackbarHostState,
-                                uri
-                            )
+                    LaunchedEffect(externalMusicIntent, playerConnection) {
+                        val pending = externalMusicIntent ?: return@LaunchedEffect
+                        val connection = playerConnection ?: return@LaunchedEffect
+                        val generation = externalMusicIntentGeneration
+                        externalMusicIntent = null
+                        val uri = pending.data ?: pending.getStringExtra(Intent.EXTRA_TEXT)?.toUri()
+                            ?: return@LaunchedEffect
+                        youtubeNavigator(
+                            this@MainActivity, navController, coroutineScope, connection, snackbarHostState, uri,
+                            exactMusicLinkNotice = exactMusicLinkNotice,
+                        ) {
+                            generation == externalMusicIntentGeneration && playerConnection === connection
                         }
-
-                        addOnNewIntentListener(listener)
-                        onDispose { removeOnNewIntentListener(listener) }
                     }
 
                     val keepScreenOnRequestState = rememberKeepScreenOnRequestState()
@@ -456,6 +566,7 @@ class MainActivity : ComponentActivity() {
 
                     CompositionLocalProvider(
                         LocalDatabase provides database,
+                        LocalLibraryExport provides libraryExportViewModel,
                         LocalContentColor provides contentColorFor(MaterialTheme.colorScheme.surface),
                         LocalMenuState provides MenuState(rememberModalBottomSheetState()),
                         LocalPlayerConnection provides playerConnection,
@@ -466,6 +577,7 @@ class MainActivity : ComponentActivity() {
                         LocalAccountImageFetcher provides accountImageFetcher,
                         LocalNetworkConnected provides isNetworkConnected,
                         LocalSnackbarHostState provides snackbarHostState,
+                        LocalExactMusicLinkNotice provides exactMusicLinkNotice,
                         LocalKeepScreenOnRequestState provides keepScreenOnRequestState,
                     ) {
                         Box(
@@ -473,6 +585,7 @@ class MainActivity : ComponentActivity() {
                                 .fillMaxSize()
                         ) {
                             if (UI_DEBUG) Log.v(MAIN_TAG, "RC-3")
+                            LibraryExportHost(::launchLibraryExport)
 
 
                             val navHost: @Composable() (() -> Unit) = @Composable {
@@ -583,7 +696,8 @@ class MainActivity : ComponentActivity() {
                                         MoodAndGenresScreen(navController, scrollBehavior)
                                     }
                                     composable("account") {
-                                        AccountScreen(navController, scrollBehavior)
+                                        if (BuildConfig.P0_ISOLATED_DIAGNOSTIC) P0DiagnosticRestrictedPane()
+                                        else AccountScreen(navController, scrollBehavior)
                                     }
 
                                     composable(
@@ -734,7 +848,8 @@ class MainActivity : ComponentActivity() {
                                         PrivacySettings(navController, scrollBehavior)
                                     }
                                     composable("settings/account_sync") {
-                                        AccountSyncSettings(navController, scrollBehavior)
+                                        if (BuildConfig.P0_ISOLATED_DIAGNOSTIC) P0DiagnosticRestrictedPane()
+                                        else AccountSyncSettings(navController, scrollBehavior)
                                     }
                                     composable("settings/player") {
                                         PlayerSettings(navController, scrollBehavior)
@@ -742,11 +857,16 @@ class MainActivity : ComponentActivity() {
                                     composable("settings/storage") {
                                         StorageSettings(navController, scrollBehavior)
                                     }
+                                    composable("settings/download_manager") {
+                                        DownloadManagementScreen(onBack = { navController.navigateUp() })
+                                    }
                                     composable("settings/backup_restore") {
-                                        BackupAndRestore(navController, scrollBehavior)
+                                        if (BuildConfig.P0_ISOLATED_DIAGNOSTIC) P0DiagnosticRestrictedPane()
+                                        else BackupAndRestore(navController, scrollBehavior)
                                     }
                                     composable("settings/local") {
-                                        LocalPlayerSettings(navController, scrollBehavior)
+                                        if (BuildConfig.P0_ISOLATED_DIAGNOSTIC) P0DiagnosticRestrictedPane()
+                                        else LocalPlayerSettings(navController, scrollBehavior)
                                     }
                                     composable("settings/experimental") {
                                         ExperimentalSettings(navController, scrollBehavior)
@@ -761,11 +881,13 @@ class MainActivity : ComponentActivity() {
                                         LibrariesScreen(navController, scrollBehavior)
                                     }
                                     composable("login") {
-                                        LoginScreen(navController)
+                                        if (BuildConfig.P0_ISOLATED_DIAGNOSTIC) P0DiagnosticRestrictedPane()
+                                        else LoginScreen(navController)
                                     }
 
                                     composable("setup_wizard") {
-                                        SetupWizard(navController)
+                                        if (BuildConfig.P0_ISOLATED_DIAGNOSTIC) P0DiagnosticRestrictedPane()
+                                        else SetupWizard(navController)
                                     }
                                 }
                             }
@@ -990,10 +1112,11 @@ class MainActivity : ComponentActivity() {
                                 SearchBarContainer(navController, scrollBehavior)
 
                                 if (oobeStatus >= OOBE_VERSION) {
-                                    if (!navigationItems.contains(Screens.Player)) {
+                                    if (hasBottomSheetPlayer) {
                                         BottomSheetPlayer(
                                             state = playerBottomSheetState,
-                                            navController = navController
+                                            navController = navController,
+                                            expandedNoticeHost = appNoticeHost.takeIf { noticeInExpandedPlayer },
                                         )
                                     }
 
@@ -1005,12 +1128,14 @@ class MainActivity : ComponentActivity() {
                                 }
                                 bottomSheetMenu()
 
-                                SnackbarHost(
-                                    hostState = snackbarHostState,
-                                    modifier = Modifier
-                                        .windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
-                                        .align(Alignment.BottomCenter)
-                                )
+                                if (!noticeInExpandedPlayer) {
+                                    appNoticeHost(
+                                        Modifier
+                                            .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.union(WindowInsets.ime))
+                                            .align(Alignment.BottomCenter),
+                                        Modifier,
+                                    )
+                                }
                             } else {
                                 // tabmode only enables >= 600dp (unless it's forced on). For those who wish to try down
                                 // to the widescreen limit, 320dp player is the minimum acceptable size for the player
@@ -1052,11 +1177,11 @@ class MainActivity : ComponentActivity() {
                                         }
                                         bottomSheetMenu()
 
-                                        SnackbarHost(
-                                            hostState = snackbarHostState,
-                                            modifier = Modifier
-                                                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
-                                                .align(Alignment.BottomCenter)
+                                        appNoticeHost(
+                                            Modifier
+                                                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.union(WindowInsets.ime))
+                                                .align(Alignment.BottomCenter),
+                                            Modifier,
                                         )
                                     }
                                 }
@@ -1127,6 +1252,13 @@ class MainActivity : ComponentActivity() {
 val LocalDatabase = staticCompositionLocalOf<MusicDatabase> { error("No database provided") }
 val LocalMenuState = staticCompositionLocalOf<MenuState> { error("No menu state provided") }
 val LocalPlayerConnection = staticCompositionLocalOf<PlayerConnection?> { error("No PlayerConnection provided") }
+@Composable
+private fun P0DiagnosticRestrictedPane() {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(text = stringResource(R.string.p0_diagnostic_restricted))
+    }
+}
+
 val LocalPlayerAwareWindowInsets = compositionLocalOf<WindowInsets> { error("No player WindowInsets provided") }
 val LocalDownloadUtil = staticCompositionLocalOf<DownloadUtil> { error("No DownloadUtil provided") }
 val LocalSyncUtils = staticCompositionLocalOf<SyncUtils> { error("No SyncUtils provided") }

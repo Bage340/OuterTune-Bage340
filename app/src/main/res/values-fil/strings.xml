@@ -14,4 +14,18 @@
     <string name="transfer_exported">Tapos na ang export</string>
     <string name="transfer_imported">Na-import ang %1$d bagong track at %2$d entry sa playlist</string>
     <string name="transfer_failed">Nabigo ang paglilipat</string>
+    <string name="playback_witness_title">Pagsuri sa audio stream</string>
+    <string name="playback_witness_start">Simulan ang pagsuri</string>
+    <string name="playback_witness_stop">Itigil ang pagsuri</string>
+    <string name="playback_witness_waiting">Naghihintay ng bagong audio data…</string>
+    <string name="playback_witness_no_proof">Walang nakumpirmang byte ng audio mula sa network</string>
+    <string name="playback_witness_bytes">Nakumpirmang audio mula sa network: %1$d byte</string>
+    <string name="download_cache_check">Suriin ang download cache</string>
+    <string name="download_cache_checking">Binabasa ang lokal na cache…</string>
+    <string name="download_cache_complete">Buong saklaw ng cache</string>
+    <string name="download_cache_partial">Bahagyang saklaw ng cache</string>
+    <string name="download_cache_unstable">Nagbago ang download cache habang sinusuri</string>
+    <string name="download_cache_unknown">Hindi napatunayan ang download cache</string>
+    <string name="download_cache_limit">Lampas sa limitasyon ng pagsuri ang download cache</string>
+    <string name="download_cache_witness">%1$d sa %2$d byte sa %3$d saklaw\nSHA-256: %4$s</string>
 </resources>

@@ -320,6 +320,12 @@
     <string name="playlist_library_empty">لا توجد مقاطع في قائمة التشغيل لإضافتها.</string>
     <string name="playlist_library_failed">تعذرت إضافة مقاطع قائمة التشغيل إلى المكتبة.</string>
     <string name="playlist_library_in_progress">جارٍ إضافة مقاطع قائمة التشغيل إلى المكتبة…</string>
+    <string name="playlist_add_progress">تمت إضافة %1$d من أصل %2$d أغنية</string>
+    <string name="playlist_add_preparing">جارٍ تحضير الأغاني…</string>
+    <string name="playlist_add_reconciling">جارٍ التحقق من تغييرات قائمة التشغيل…</string>
+    <string name="playlist_add_failed">توقفت الإضافة. تم الاحتفاظ بالأغاني المؤكدة؛ تحقق من قائمة التشغيل قبل إعادة المحاولة.</string>
+    <string name="playlist_add_reconciliation_failed">تعذر التحقق من قائمة التشغيل. زامنها قبل إضافة الأغاني مجددًا.</string>
+    <string name="playlist_add_busy">يجري تحديث قائمة التشغيل هذه بالفعل.</string>
     <string name="download_parallelism_title">التنزيلات المتوازية</string>
     <string name="download_parallelism_description">نزّل حتى 3 أغانٍ في الوقت نفسه. قد يؤدي تنزيل المزيد إلى زيادة أخطاء الشبكة.</string>
     <string name="download_shared_directory_warning">استخدم مجلد تنزيل مختلفًا للإصدار المستقر والمعاينة لتجنب كتابة التطبيقين في الملفات نفسها.</string>
@@ -334,4 +340,18 @@
     <string name="transfer_exported">اكتمل التصدير</string>
     <string name="transfer_imported">تم استيراد %1$d مقطع جديد و%2$d من إدخالات قوائم التشغيل</string>
     <string name="transfer_failed">فشل النقل</string>
+    <string name="playback_witness_title">فحص بث الصوت</string>
+    <string name="playback_witness_start">بدء الفحص</string>
+    <string name="playback_witness_stop">إيقاف الفحص</string>
+    <string name="playback_witness_waiting">في انتظار بيانات صوتية جديدة…</string>
+    <string name="playback_witness_no_proof">لم يتم تأكيد وصول بايتات صوتية من الشبكة</string>
+    <string name="playback_witness_bytes">بايتات الصوت المؤكدة من الشبكة: %1$d</string>
+    <string name="download_cache_check">فحص ذاكرة التنزيل المؤقتة</string>
+    <string name="download_cache_checking">جارٍ قراءة الذاكرة المؤقتة المحلية…</string>
+    <string name="download_cache_complete">تغطية كاملة في الذاكرة المؤقتة</string>
+    <string name="download_cache_partial">تغطية جزئية في الذاكرة المؤقتة</string>
+    <string name="download_cache_unstable">تغيرت ذاكرة التنزيل المؤقتة أثناء الفحص</string>
+    <string name="download_cache_unknown">تعذر التحقق من ذاكرة التنزيل المؤقتة</string>
+    <string name="download_cache_limit">حجم ذاكرة التنزيل المؤقتة يتجاوز حد الفحص</string>
+    <string name="download_cache_witness">%1$d من أصل %2$d بايت في %3$d نطاقات\nSHA-256: %4$s</string>
 </resources>

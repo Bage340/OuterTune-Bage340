@@ -1,2 +1,17 @@
 <?xml version='1.0' encoding='utf-8'?>
-<resources />
+<resources>
+    <string name="playback_witness_title">Comprovació del flux d’àudio</string>
+    <string name="playback_witness_start">Inicia la comprovació</string>
+    <string name="playback_witness_stop">Atura la comprovació</string>
+    <string name="playback_witness_waiting">S’estan esperant dades d’àudio noves…</string>
+    <string name="playback_witness_no_proof">No s’ha confirmat cap byte d’àudio de la xarxa</string>
+    <string name="playback_witness_bytes">Àudio de xarxa confirmat: %1$d bytes</string>
+    <string name="download_cache_check">Comprova la memòria cau de la baixada</string>
+    <string name="download_cache_checking">S’està llegint la memòria cau local…</string>
+    <string name="download_cache_complete">Cobertura completa de la memòria cau</string>
+    <string name="download_cache_partial">Cobertura parcial de la memòria cau</string>
+    <string name="download_cache_unstable">La memòria cau de la baixada ha canviat durant la comprovació</string>
+    <string name="download_cache_unknown">No s’ha pogut verificar la memòria cau de la baixada</string>
+    <string name="download_cache_limit">La memòria cau de la baixada supera el límit de comprovació</string>
+    <string name="download_cache_witness">%1$d de %2$d bytes en %3$d intervals\nSHA-256: %4$s</string>
+</resources>

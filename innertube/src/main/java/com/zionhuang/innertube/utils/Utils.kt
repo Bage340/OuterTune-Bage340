@@ -7,9 +7,14 @@ import kotlinx.coroutines.CancellationException
 import java.security.MessageDigest
 
 @JvmName("completedLibrary")
-suspend fun Result<PlaylistPage>.completed(): Result<PlaylistPage> = runCatching {
+suspend fun Result<PlaylistPage>.completed(): Result<PlaylistPage> = completed(Int.MAX_VALUE)
+
+@JvmName("completedLibraryBounded")
+suspend fun Result<PlaylistPage>.completed(maxSongs: Int): Result<PlaylistPage> = runCatching {
+    require(maxSongs >= 0) { "Invalid playlist song limit" }
     val page = getOrThrow()
     require(page.snapshotComplete) { "Incomplete playlist snapshot" }
+    require(page.songs.size <= maxSongs) { "Playlist song limit exceeded" }
     val songs = page.songs.toMutableList()
     val consumedTokens = mutableSetOf<String>()
     fun consume(token: String) {
@@ -21,6 +26,7 @@ suspend fun Result<PlaylistPage>.completed(): Result<PlaylistPage> = runCatching
         consume(continuation)
         val continuationPage = YouTube.playlistContinuation(continuation).getOrThrow()
         require(continuationPage.snapshotComplete) { "Incomplete playlist continuation" }
+        require(songs.size.toLong() + continuationPage.songs.size <= maxSongs) { "Playlist song limit exceeded" }
         songs += continuationPage.songs
         continuation = continuationPage.continuation
     }

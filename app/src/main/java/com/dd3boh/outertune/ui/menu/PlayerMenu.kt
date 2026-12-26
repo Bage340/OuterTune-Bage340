@@ -51,6 +51,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -79,8 +80,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastSumBy
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.PlaybackParameters
 import androidx.navigation.NavController
+import com.dd3boh.outertune.BuildConfig
 import com.dd3boh.outertune.LocalDatabase
 import com.dd3boh.outertune.LocalDownloadUtil
 import com.dd3boh.outertune.LocalPlayerConnection
@@ -134,6 +139,54 @@ fun PlayerMenu(
 
     val playerConnection = LocalPlayerConnection.current ?: return
     val playerVolume = playerConnection.service.playerVolume.collectAsState()
+    var showPlaybackWitness by remember { mutableStateOf(false) }
+    if (showPlaybackWitness) {
+        val service = playerConnection.service
+        val witness = service.playbackNetworkWitness
+        var sample by remember(witness) { mutableStateOf(witness.snapshot()) }
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        DisposableEffect(witness, lifecycle) {
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_STOP) {
+                    witness.clear()
+                    showPlaybackWitness = false
+                }
+            }
+            lifecycle.addObserver(observer)
+            onDispose {
+                lifecycle.removeObserver(observer)
+                witness.clear()
+            }
+        }
+        LaunchedEffect(witness) {
+            while (isActive) {
+                sample = witness.snapshot()
+                delay(300L)
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { showPlaybackWitness = false },
+            title = { Text(stringResource(R.string.playback_witness_title)) },
+            text = {
+                Text(when {
+                    sample.bytes > 0 -> stringResource(R.string.playback_witness_bytes, sample.bytes)
+                    sample.active -> stringResource(R.string.playback_witness_waiting)
+                    else -> stringResource(R.string.playback_witness_no_proof)
+                })
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (sample.active) witness.stop() else service.startPlaybackNetworkWitness()
+                    sample = witness.snapshot()
+                }) {
+                    Text(stringResource(if (sample.active) R.string.playback_witness_stop else R.string.playback_witness_start))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPlaybackWitness = false }) { Text(stringResource(android.R.string.cancel)) }
+            },
+        )
+    }
     val queueBoard by playerConnection.queueBoard.collectAsState()
     val currentFormatState = database.format(mediaMetadata.id).collectAsState(initial = null)
     val currentFormat = currentFormatState.value
@@ -141,6 +194,7 @@ fun PlayerMenu(
     val coroutineScope = rememberCoroutineScope()
 
     val download by LocalDownloadUtil.current.getDownload(mediaMetadata.id).collectAsState(initial = null)
+    val downloadAction by rememberSongDownloadAction(mediaMetadata.id, download, mediaMetadata.isLocal)
 
     val activityResultLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { }
 
@@ -244,6 +298,11 @@ fun PlayerMenu(
             bottom = 8.dp + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()
         )
     ) {
+        if (BuildConfig.FLAVOR.startsWith("preview")) {
+            GridMenuItem(icon = Icons.Rounded.Info, title = R.string.playback_witness_title) {
+                showPlaybackWitness = true
+            }
+        }
         if (!mediaMetadata.isLocal)
             GridMenuItem(
                 icon = Icons.Rounded.Radio,
@@ -266,7 +325,7 @@ fun PlayerMenu(
         }
         if (!mediaMetadata.isLocal)
             DownloadGridMenu(
-                localDateTime = download,
+                action = downloadAction,
                 onDownload = {
                     database.transaction {
                         insert(mediaMetadata)

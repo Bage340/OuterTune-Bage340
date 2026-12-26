@@ -21,6 +21,7 @@ import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.MediaSessionConstants
+import com.dd3boh.outertune.constants.PersistentQueueKey
 import com.dd3boh.outertune.constants.SongSortType
 import com.dd3boh.outertune.db.MusicDatabase
 import com.dd3boh.outertune.db.entities.PlaylistEntity
@@ -29,6 +30,8 @@ import com.dd3boh.outertune.extensions.metadata
 import com.dd3boh.outertune.extensions.toMediaItem
 import com.dd3boh.outertune.extensions.toggleRepeatMode
 import com.dd3boh.outertune.extensions.toggleShuffleMode
+import com.dd3boh.outertune.utils.dataStore
+import com.dd3boh.outertune.utils.get
 import com.dd3boh.outertune.utils.reportException
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
@@ -37,6 +40,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -55,6 +59,10 @@ class MediaLibrarySessionCallback @Inject constructor(
     var toggleLike: () -> Unit = {}
     var toggleStartRadio: () -> Unit = {}
     var toggleLibrary: () -> Unit = {}
+
+    internal fun cancelPendingRequests() {
+        scope.cancel()
+    }
 
     override fun onConnect(
         session: MediaSession,
@@ -99,31 +107,12 @@ class MediaLibrarySessionCallback @Inject constructor(
         mediaSession: MediaSession,
         controller: MediaSession.ControllerInfo,
         isForPlayback: Boolean,
-    ): ListenableFuture<MediaItemsWithStartPosition> = scope.future(Dispatchers.IO) {
-        // TODO: when this is stable, change to debug
-        Log.i(TAG, "onPlaybackResumption() called. isForPlayback = $isForPlayback")
-        val q = database.getResumptionQueue()
-        if (q == null) {
-            Log.w(TAG, "No resumption queue data. Loading empty list")
-            return@future MediaItemsWithStartPosition(emptyList(), C.INDEX_UNSET, C.TIME_UNSET)
+    ): ListenableFuture<MediaItemsWithStartPosition> =
+        if (isForPlayback) playbackResumptionFuture(scope, service.qbInit, mediaSession.player) {
+            service.queueBoard.value.getCurrentQueue()
+        } else scope.future(Dispatchers.IO) {
+            metadataResumptionItem(if (context.dataStore.get(PersistentQueueKey, true)) database.getResumptionQueue() else null)
         }
-        Log.i(TAG, "Resumption queue found. Loading queue: size = ${q.queue.size}, queue name = ${q.title}, " +
-                "queuePosShuffled = ${q.getQueuePosShuffled()}, lastSongPos = ${q.lastSongPos},")
-
-       if (isForPlayback) {
-           return@future MediaItemsWithStartPosition(
-               q.getCurrentQueueShuffled().map { it.toMediaItem() },
-               q.getQueuePosShuffled(),
-               q.lastSongPos
-           )
-       } else {
-           return@future MediaItemsWithStartPosition(
-               listOf(q.getCurrentSong()!!.toMediaItem()),
-               q.getQueuePosShuffled(),
-               q.lastSongPos
-           )
-       }
-    }
 
     override fun onGetLibraryRoot(
         session: MediaLibrarySession,

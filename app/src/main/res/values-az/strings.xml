@@ -1,2 +1,17 @@
 <?xml version='1.0' encoding='utf-8'?>
-<resources />
+<resources>
+    <string name="playback_witness_title">Audio axınını yoxla</string>
+    <string name="playback_witness_start">Yoxlamanı başlat</string>
+    <string name="playback_witness_stop">Yoxlamanı dayandır</string>
+    <string name="playback_witness_waiting">Yeni audio məlumatı gözlənilir…</string>
+    <string name="playback_witness_no_proof">Şəbəkədən audio baytları təsdiqlənməyib</string>
+    <string name="playback_witness_bytes">Təsdiqlənmiş şəbəkə audiosu: %1$d bayt</string>
+    <string name="download_cache_check">Endirmə keşini yoxla</string>
+    <string name="download_cache_checking">Yerli keş oxunur…</string>
+    <string name="download_cache_complete">Tam keş əhatəsi</string>
+    <string name="download_cache_partial">Qismən keş əhatəsi</string>
+    <string name="download_cache_unstable">Yoxlama zamanı endirmə keşi dəyişib</string>
+    <string name="download_cache_unknown">Endirmə keşini yoxlamaq mümkün olmadı</string>
+    <string name="download_cache_limit">Endirmə keşi yoxlama həddini aşır</string>
+    <string name="download_cache_witness">%3$d aralıqda %2$d baytdan %1$d bayt\nSHA-256: %4$s</string>
+</resources>

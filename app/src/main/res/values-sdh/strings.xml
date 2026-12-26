@@ -1,2 +1,17 @@
 <?xml version='1.0' encoding='utf-8'?>
-<resources />
+<resources>
+    <string name="playback_witness_title">پشکنینی جەریانی دەنگ</string>
+    <string name="playback_witness_start">دەسپێکردنی پشکنین</string>
+    <string name="playback_witness_stop">وەستاندنی پشکنین</string>
+    <string name="playback_witness_waiting">چاوەڕوانی داتای نوێی دەنگ…</string>
+    <string name="playback_witness_no_proof">هیچ بایتێکی دەنگ لە تۆڕ پشتڕاست نەکراوەتەوە</string>
+    <string name="playback_witness_bytes">دەنگی پشتڕاستکراوە لە تۆڕ: %1$d بایت</string>
+    <string name="download_cache_check">پشکنینی کاشی داگرتن</string>
+    <string name="download_cache_checking">خوێندنەوەی کاشی ناوخۆیی…</string>
+    <string name="download_cache_complete">داپۆشینی تەواو لە کاش</string>
+    <string name="download_cache_partial">داپۆشینی بەشەکی لە کاش</string>
+    <string name="download_cache_unstable">کاشی داگرتن لە کاتی پشکنین گۆڕا</string>
+    <string name="download_cache_unknown">پشکنینی کاشی داگرتن سەرنەکەوت</string>
+    <string name="download_cache_limit">کاشی داگرتن لە سنووری پشکنین زیاترە</string>
+    <string name="download_cache_witness">%1$d لە %2$d بایت لە %3$d مەودادا\nSHA-256: %4$s</string>
+</resources>

@@ -1,6 +1,7 @@
 package com.dd3boh.outertune.transfer
 
 import java.net.URI
+import java.time.LocalDateTime
 
 enum class TrackSource { YOUTUBE, LOCAL }
 
@@ -14,6 +15,9 @@ data class TransferTrack(
     val localUri: String? = null,
     val liked: Boolean = false,
     val inLibrary: Boolean = false,
+    /** Available to exact foreign adapters; unresolved legacy/export formats leave them absent. */
+    val originalLikedDate: LocalDateTime? = null,
+    val originalLibraryDate: LocalDateTime? = null,
 )
 
 data class TransferPlaylist(
@@ -52,6 +56,7 @@ data class StagedPlaylist(val playlist: TransferPlaylist, val tracks: List<Stage
 data class StagedTransfer(val library: List<StagedTrack>, val playlists: List<StagedPlaylist>) {
     val unresolvedCount: Int get() = library.count { it.disposition == TransferDisposition.UNRESOLVED } +
         playlists.sumOf { playlist -> playlist.tracks.count { it.disposition == TransferDisposition.UNRESOLVED } }
+    // Preview counts repeated track metadata, not skipped playlist occurrences.
     val duplicateCount: Int get() = library.count { it.disposition == TransferDisposition.DUPLICATE } +
         playlists.sumOf { playlist -> playlist.tracks.count { it.disposition == TransferDisposition.DUPLICATE } }
 }

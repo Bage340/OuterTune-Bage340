@@ -52,7 +52,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -84,7 +84,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -101,22 +100,29 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEachIndexed
-import androidx.media3.common.C
 import androidx.media3.common.Player.REPEAT_MODE_ALL
 import androidx.media3.common.Player.REPEAT_MODE_OFF
 import androidx.media3.common.Player.REPEAT_MODE_ONE
 import androidx.media3.common.Player.STATE_ENDED
-import androidx.media3.common.Player.STATE_READY
+import androidx.media3.session.R as MediaSessionR
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
 import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.toBitmap
+import com.dd3boh.outertune.BuildConfig
 import com.dd3boh.outertune.LocalMenuState
 import com.dd3boh.outertune.LocalPlayerConnection
 import com.dd3boh.outertune.R
@@ -142,9 +148,11 @@ import com.dd3boh.outertune.extensions.isPowerSaver
 import com.dd3boh.outertune.extensions.metadata
 import com.dd3boh.outertune.extensions.supportsWideScreen
 import com.dd3boh.outertune.extensions.tabMode
-import com.dd3boh.outertune.extensions.togglePlayPause
 import com.dd3boh.outertune.extensions.toggleRepeatMode
 import com.dd3boh.outertune.playback.PlayerConnection
+import com.dd3boh.outertune.playback.PlaybackSeekDrag
+import com.dd3boh.outertune.playback.PlaybackSeekSnapshot
+import com.dd3boh.outertune.playback.PlaybackSeekWindow
 import com.dd3boh.outertune.playback.QueueBoard
 import com.dd3boh.outertune.ui.component.BottomSheet
 import com.dd3boh.outertune.ui.component.BottomSheetState
@@ -174,6 +182,7 @@ fun BottomSheetPlayer(
     state: BottomSheetState,
     navController: NavController,
     modifier: Modifier = Modifier,
+    expandedNoticeHost: (@Composable (Modifier, Modifier) -> Unit)? = null,
 ) {
     val TAG = "BottomSheetPlayer"
     if (PLAYER_DEBUG) Log.v(TAG, "PLR-1")
@@ -227,12 +236,31 @@ fun BottomSheetPlayer(
     ) {
         if (PLAYER_DEBUG) Log.v(TAG, "PLR-3.0")
 
-        if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE && !context.tabMode() && context.supportsWideScreen()) {
-            LandscapePlayer(state, navController, queueBoard)
+        if (usesPhoneLandscapePlayer(
+                landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE,
+                tabletMode = context.tabMode(),
+                wideEnough = context.supportsWideScreen(),
+            )
+        ) {
+            LandscapePlayer(state, navController, queueBoard, expandedNoticeHost = expandedNoticeHost)
         } else {
             PortraitPlayer(state, navController, queueBoard)
         }
     }
+}
+
+/** One visible gesture draft shared by the controls and thumbnail, never a playback clock. */
+internal class PlayerScrubUi {
+    private var drag by mutableStateOf<PlaybackSeekDrag?>(null)
+
+    fun preview(window: PlaybackSeekWindow?): Long? = drag?.preview(window)
+
+    fun move(rendered: PlaybackSeekWindow?, live: PlaybackSeekSnapshot, positionMs: Long) {
+        drag = drag?.update(rendered, live, positionMs) ?: PlaybackSeekDrag.begin(rendered, live, positionMs)
+    }
+
+    fun release(live: PlaybackSeekSnapshot) = drag?.release(live).also { drag = null }
+    fun clear() { drag = null }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -248,6 +276,11 @@ fun PortraitPlayer(
     if (PLAYER_DEBUG) Log.v(TAG, "PLR-3.1b")
 
     val playerConnection = LocalPlayerConnection.current ?: return
+    val seekFrame by playerConnection.seekEvents.collectAsState()
+    val scrub = remember(playerConnection) { PlayerScrubUi() }
+    LaunchedEffect(playerSheetState.isExpanded) {
+        if (!playerSheetState.isExpanded) scrub.clear()
+    }
 
     KeepScreenOnRequestEffect(
         request = KeepScreenOnRequest.PLAYER,
@@ -296,12 +329,9 @@ fun PortraitPlayer(
             } else null
 
             val mediaItems = listOfNotNull(previousMediaMetadata, mediaMetadata, nextMediaMetadata)
-            val currentMediaIndex = mediaItems.indexOf(mediaMetadata)
+            val currentMediaIndex = if (previousMediaMetadata == null) 0 else 1
 
 
-            var sliderPosition by remember {
-                mutableStateOf<Long?>(null)
-            }
 
 
             if (!swipeToSkip) {
@@ -309,7 +339,7 @@ fun PortraitPlayer(
                     modifier = Modifier
 //                                .width(horizontalLazyGridItemWidth)
                         .animateContentSize(),
-                    sliderPositionProvider = { sliderPosition },
+                    sliderPositionProvider = { scrub.preview(seekFrame.window) },
                     showLyricsOnClick = showLyricsOnClick,
                     lyricsVisible = playerSheetState.isExpanded && queueSheetState.isCollapsed,
                     customMediaMetadata = mediaMetadata
@@ -323,12 +353,12 @@ fun PortraitPlayer(
                     if (!thumbnailLazyGridState.isScrollInProgress || itemScrollOffset != 0) return@LaunchedEffect
 
                     if (currentItem > currentMediaIndex)
-                        playerConnection.player.seekToNext()
+                        playerConnection.skipNext()
                     else if (currentItem < currentMediaIndex)
-                        playerConnection.player.seekToPreviousMediaItem()
+                        playerConnection.skipPrevious()
                 }
 
-                LaunchedEffect(mediaMetadata, canSkipPrevious, canSkipNext) {
+                LaunchedEffect(mediaMetadata, playerConnection.currentWindowIndex.collectAsState().value, canSkipPrevious, canSkipNext) {
                     // When the media item changes, scroll to it
                     val index = maxOf(0, currentMediaIndex)
 
@@ -357,19 +387,19 @@ fun PortraitPlayer(
                     userScrollEnabled = playerSheetState.isExpanded,
                     modifier = Modifier.padding(vertical = QueuePeekHeight / 2)
                 ) {
-                    items(
+                    itemsIndexed(
                         items = mediaItems,
-                        key = { it.id }
-                    ) {
+                        key = { slot, item -> "$slot:${item.id}" }
+                    ) { slot, it ->
                         Thumbnail(
                             modifier = Modifier
                                 .width(horizontalLazyGridItemWidth)
                                 .animateContentSize(),
-                            sliderPositionProvider = { sliderPosition },
+                            sliderPositionProvider = { scrub.preview(seekFrame.window) },
                             showLyricsOnClick = showLyricsOnClick,
                             lyricsVisible = playerSheetState.isExpanded &&
                                     queueSheetState.isCollapsed &&
-                                    it == mediaMetadata,
+                                    slot == currentMediaIndex,
                             customMediaMetadata = it
                         )
                     }
@@ -377,7 +407,7 @@ fun PortraitPlayer(
             }
         }
 
-        ControlsContent(playerSheetState, queueSheetState, navController, queueBoard)
+        ControlsContent(playerSheetState, queueSheetState, navController, scrub)
 
 
         Spacer(Modifier.height(24.dp))
@@ -407,11 +437,17 @@ fun LandscapePlayer(
     queueBoard: QueueBoard,
     enableQueueSheet: Boolean = true,
     windowInsets: WindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
+    expandedNoticeHost: (@Composable (Modifier, Modifier) -> Unit)? = null,
 ) {
     val TAG = "BottomSheetPlayer"
 
     val context = LocalContext.current
     val playerConnection = LocalPlayerConnection.current ?: return
+    val seekFrame by playerConnection.seekEvents.collectAsState()
+    val scrub = remember(playerConnection) { PlayerScrubUi() }
+    LaunchedEffect(playerSheetState.isExpanded) {
+        if (!playerSheetState.isExpanded) scrub.clear()
+    }
 
     KeepScreenOnRequestEffect(
         request = KeepScreenOnRequest.PLAYER,
@@ -437,14 +473,11 @@ fun LandscapePlayer(
     } else null
 
     val mediaItems = listOfNotNull(previousMediaMetadata, mediaMetadata, nextMediaMetadata)
-    val currentMediaIndex = mediaItems.indexOf(mediaMetadata)
+    val currentMediaIndex = if (previousMediaMetadata == null) 0 else 1
 
 
     val showLyrics by rememberPreference(ShowLyricsKey, defaultValue = false)
 
-    var sliderPosition by remember {
-        mutableStateOf<Long?>(null)
-    }
 
     val dismissedBound = WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()
     val queueSheetState = rememberBottomSheetState(
@@ -460,6 +493,8 @@ fun LandscapePlayer(
     )
     val vPaddingDp = with(LocalDensity.current) { vPadding.toDp() }
     val verticalInsets = WindowInsets(left = 0.dp, top = vPaddingDp, right = 0.dp, bottom = vPaddingDp)
+    val noticeOutlet = expandedNoticeOutlet(enableQueueSheet, queueBodyShown = !queueSheetState.isCollapsed)
+    val mediaNoticeHost = expandedNoticeHost.takeIf { noticeOutlet == ExpandedNoticeOutlet.MEDIA }
     Row(
         modifier = Modifier
             .windowInsetsPadding(
@@ -467,82 +502,86 @@ fun LandscapePlayer(
             )
             .fillMaxSize()
     ) {
-        BoxWithConstraints(
-            contentAlignment = Alignment.Center,
+        NoticeReservedPane(
             modifier = Modifier
                 .weight(1f)
-                .nestedScroll(playerSheetState.preUpPostDownNestedScrollConnection)
+                .nestedScroll(playerSheetState.preUpPostDownNestedScrollConnection),
+            notice = if (mediaNoticeHost != null) {
+                { mediaNoticeHost(Modifier.fillMaxWidth(), Modifier.padding(horizontal = 8.dp)) }
+            } else null,
         ) {
-            if (PLAYER_DEBUG) Log.v(TAG, "PLR-3.1a")
-            if (!swipeToSkip) {
-                Thumbnail(
-                    sliderPositionProvider = { sliderPosition },
-                    modifier = Modifier
-//                                .width(horizontalLazyGridItemWidth)
-                        .animateContentSize(),
-                    showLyricsOnClick = showLyricsOnClick,
-                    lyricsVisible = playerSheetState.isExpanded && queueSheetState.isCollapsed,
-                    customMediaMetadata = mediaMetadata
-                )
-            } else {
-                val thumbnailLazyGridState = rememberLazyGridState()
-                val currentItem by remember { derivedStateOf { thumbnailLazyGridState.firstVisibleItemIndex } }
-                val itemScrollOffset by remember { derivedStateOf { thumbnailLazyGridState.firstVisibleItemScrollOffset } }
-
-                LaunchedEffect(itemScrollOffset) {
-                    if (!thumbnailLazyGridState.isScrollInProgress || itemScrollOffset != 0) return@LaunchedEffect
-
-                    if (currentItem > currentMediaIndex)
-                        playerConnection.player.seekToNext()
-                    else if (currentItem < currentMediaIndex)
-                        playerConnection.player.seekToPreviousMediaItem()
-                }
-
-                LaunchedEffect(mediaMetadata, canSkipPrevious, canSkipNext) {
-                    // When the media item changes, scroll to it
-                    val index = maxOf(0, currentMediaIndex)
-
-                    // Only animate scroll when player expanded, otherwise animated scroll won't work
-                    if (playerSheetState.isExpanded)
-                        thumbnailLazyGridState.animateScrollToItem(index)
-                    else
-                        thumbnailLazyGridState.scrollToItem(index)
-                }
-
-                val horizontalLazyGridItemWidthFactor = 1f
-                val thumbnailSnapLayoutInfoProvider = remember(thumbnailLazyGridState) {
-                    SnapLayoutInfoProvider(
-                        lazyGridState = thumbnailLazyGridState,
-                        positionInLayout = { layoutSize, itemSize ->
-                            (layoutSize * horizontalLazyGridItemWidthFactor / 2f - itemSize / 2f)
-                        }
+            BoxWithConstraints(contentAlignment = Alignment.Center) {
+                if (PLAYER_DEBUG) Log.v(TAG, "PLR-3.1a")
+                if (!swipeToSkip) {
+                    Thumbnail(
+                        sliderPositionProvider = { scrub.preview(seekFrame.window) },
+                        modifier = Modifier
+    //                                .width(horizontalLazyGridItemWidth)
+                            .animateContentSize(),
+                        showLyricsOnClick = showLyricsOnClick,
+                        lyricsVisible = playerSheetState.isExpanded && queueSheetState.isCollapsed,
+                        customMediaMetadata = mediaMetadata
                     )
-                }
-                val horizontalLazyGridItemWidth = maxWidth * horizontalLazyGridItemWidthFactor
+                } else {
+                    val thumbnailLazyGridState = rememberLazyGridState()
+                    val currentItem by remember { derivedStateOf { thumbnailLazyGridState.firstVisibleItemIndex } }
+                    val itemScrollOffset by remember { derivedStateOf { thumbnailLazyGridState.firstVisibleItemScrollOffset } }
 
+                    LaunchedEffect(itemScrollOffset) {
+                        if (!thumbnailLazyGridState.isScrollInProgress || itemScrollOffset != 0) return@LaunchedEffect
 
-                LazyHorizontalGrid(
-                    state = thumbnailLazyGridState,
-                    rows = GridCells.Fixed(1),
-                    contentPadding = PaddingValues(vertical = 16.dp),
-                    flingBehavior = rememberSnapFlingBehavior(thumbnailSnapLayoutInfoProvider),
-                    userScrollEnabled = playerSheetState.isExpanded
-                ) {
-                    items(
-                        items = mediaItems,
-                        key = { it.id }
-                    ) {
-                        Thumbnail(
-                            sliderPositionProvider = { sliderPosition },
-                            modifier = Modifier
-                                .width(horizontalLazyGridItemWidth)
-                                .animateContentSize(),
-                            showLyricsOnClick = showLyricsOnClick,
-                            lyricsVisible = playerSheetState.isExpanded &&
-                                    queueSheetState.isCollapsed &&
-                                    it == mediaMetadata,
-                            customMediaMetadata = it
+                        if (currentItem > currentMediaIndex)
+                            playerConnection.skipNext()
+                        else if (currentItem < currentMediaIndex)
+                            playerConnection.skipPrevious()
+                    }
+
+                    LaunchedEffect(mediaMetadata, playerConnection.currentWindowIndex.collectAsState().value, canSkipPrevious, canSkipNext) {
+                        // When the media item changes, scroll to it
+                        val index = maxOf(0, currentMediaIndex)
+
+                        // Only animate scroll when player expanded, otherwise animated scroll won't work
+                        if (playerSheetState.isExpanded)
+                            thumbnailLazyGridState.animateScrollToItem(index)
+                        else
+                            thumbnailLazyGridState.scrollToItem(index)
+                    }
+
+                    val horizontalLazyGridItemWidthFactor = 1f
+                    val thumbnailSnapLayoutInfoProvider = remember(thumbnailLazyGridState) {
+                        SnapLayoutInfoProvider(
+                            lazyGridState = thumbnailLazyGridState,
+                            positionInLayout = { layoutSize, itemSize ->
+                                (layoutSize * horizontalLazyGridItemWidthFactor / 2f - itemSize / 2f)
+                            }
                         )
+                    }
+                    val horizontalLazyGridItemWidth = maxWidth * horizontalLazyGridItemWidthFactor
+
+
+                    LazyHorizontalGrid(
+                        state = thumbnailLazyGridState,
+                        rows = GridCells.Fixed(1),
+                        contentPadding = PaddingValues(vertical = 16.dp),
+                        flingBehavior = rememberSnapFlingBehavior(thumbnailSnapLayoutInfoProvider),
+                        userScrollEnabled = playerSheetState.isExpanded
+                    ) {
+                        itemsIndexed(
+                            items = mediaItems,
+                            key = { slot, item -> "$slot:${item.id}" }
+                        ) { slot, it ->
+                            Thumbnail(
+                                sliderPositionProvider = { scrub.preview(seekFrame.window) },
+                                modifier = Modifier
+                                    .width(horizontalLazyGridItemWidth)
+                                    .animateContentSize(),
+                                showLyricsOnClick = showLyricsOnClick,
+                                lyricsVisible = playerSheetState.isExpanded &&
+                                        queueSheetState.isCollapsed &&
+                                        slot == currentMediaIndex,
+                                customMediaMetadata = it
+                            )
+                        }
                     }
                 }
             }
@@ -558,7 +597,7 @@ fun LandscapePlayer(
         ) {
             Spacer(Modifier.weight(1f))
 
-            ControlsContent(playerSheetState, queueSheetState, navController, queueBoard, context.supportsWideScreen())
+            ControlsContent(playerSheetState, queueSheetState, navController, scrub, showQueueHint = context.supportsWideScreen())
 
             Spacer(Modifier.weight(1f))
         }
@@ -574,6 +613,7 @@ fun LandscapePlayer(
             },
             navController = navController,
             windowInsets = windowInsets,
+            expandedNoticeHost = expandedNoticeHost.takeIf { noticeOutlet == ExpandedNoticeOutlet.QUEUE },
         )
     }
 }
@@ -680,12 +720,18 @@ fun ActionButtons(
             .clip(RoundedCornerShape(24.dp))
             .background(MaterialTheme.colorScheme.primary)
     ) {
+        val lyricsAction = stringResource(R.string.toggle_lyrics)
         ResizableIconButton(
             icon = if (showLyrics) Icons.Rounded.LyricsRounded else Icons.Outlined.LyricsOutlined,
             color = MaterialTheme.colorScheme.onPrimary,
             modifier = Modifier
                 .align(Alignment.Center)
-                .size(24.dp),
+                .size(24.dp)
+                .semantics {
+                    contentDescription = lyricsAction
+                    role = Role.Switch
+                    toggleableState = if (showLyrics) ToggleableState.On else ToggleableState.Off
+                },
             onClick = { showLyrics = !showLyrics }
         )
     }
@@ -699,12 +745,15 @@ fun ActionButtons(
             .clip(RoundedCornerShape(24.dp))
             .background(MaterialTheme.colorScheme.primary)
     ) {
+        val liked = currentSong?.song?.liked == true
+        val likeAction = stringResource(if (liked) R.string.action_remove_like else R.string.action_like)
         ResizableIconButton(
-            icon = if (currentSong?.song?.liked == true) R.drawable.favorite else R.drawable.favorite_border,
+            icon = if (liked) R.drawable.favorite else R.drawable.favorite_border,
             color = MaterialTheme.colorScheme.onPrimary,
             modifier = Modifier
                 .align(Alignment.Center)
-                .size(24.dp),
+                .size(24.dp)
+                .semantics { contentDescription = likeAction },
             onClick = playerConnection::toggleLike
         )
     }
@@ -718,12 +767,16 @@ fun ActionButtons(
             .clip(RoundedCornerShape(24.dp))
             .background(MaterialTheme.colorScheme.primary)
     ) {
+        val optionsLabel = stringResource(R.string.options)
         ResizableIconButton(
             icon = Icons.Rounded.MoreVert,
             color = MaterialTheme.colorScheme.onPrimary,
             modifier = Modifier
                 .size(24.dp)
-                .align(Alignment.Center),
+                .align(Alignment.Center)
+                .then(if (BuildConfig.FLAVOR.startsWith("preview")) {
+                    Modifier.semantics { contentDescription = optionsLabel }
+                } else Modifier),
             onClick = {
                 menuState.show {
                     PlayerMenu(
@@ -741,11 +794,11 @@ fun ActionButtons(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ControlsContent(
+private fun ControlsContent(
     playerSheetState: BottomSheetState,
     queueSheetState: BottomSheetState,
     navController: NavController,
-    queueBoard: QueueBoard,
+    scrub: PlayerScrubUi,
     showQueueHint: Boolean = false,
 ) {
     val TAG = "ControlsContent()"
@@ -761,6 +814,13 @@ fun ControlsContent(
     val canSkipPrevious by playerConnection.canSkipPrevious.collectAsState()
     val canSkipNext by playerConnection.canSkipNext.collectAsState()
 
+    val controlsReady by playerConnection.controlsReady.collectAsState()
+    val canShuffle by playerConnection.canShuffle.collectAsState()
+    val playPauseLabel = stringResource(
+        if (isPlaying) MediaSessionR.string.media3_controls_pause_description else R.string.play
+    )
+    val previousLabel = stringResource(MediaSessionR.string.media3_controls_seek_to_previous_description)
+    val nextLabel = stringResource(MediaSessionR.string.media3_controls_seek_to_next_description)
     val playPauseRoundness by animateDpAsState(
         targetValue = if (isPlaying) 24.dp else 36.dp,
         animationSpec = tween(durationMillis = 100, easing = LinearEasing),
@@ -805,28 +865,22 @@ fun ControlsContent(
 
 
     val playbackState by playerConnection.playbackState.collectAsState()
-    var duration by rememberSaveable(playbackState) {
-        mutableLongStateOf(playerConnection.player.duration)
-    }
-
-    var position by remember(playbackState) {
-        mutableLongStateOf(playerConnection.player.currentPosition)
-    }
-
-    LaunchedEffect(playbackState) {
-        if (playbackState == STATE_READY) {
-            while (isActive) {
-                delay(500)
-                position = playerConnection.player.currentPosition
-                duration = playerConnection.player.duration
-            }
+    val seekFrame by playerConnection.seekEvents.collectAsState()
+    val renderedWindow = seekFrame.window
+    var position by remember(renderedWindow) { mutableLongStateOf(seekFrame.positionMs) }
+    LaunchedEffect(seekFrame) {
+        position = seekFrame.positionMs
+        if (!seekFrame.playing) return@LaunchedEffect
+        while (isActive) {
+            delay(500)
+            val current = playerConnection.currentSeekSnapshot()
+            if (!current.playing || current.window != seekFrame.window) break
+            position = current.positionMs
         }
     }
-
-
-    var sliderPosition by remember {
-        mutableStateOf<Long?>(null)
-    }
+    val sliderPosition = scrub.preview(renderedWindow)
+    val readout = seekFrame.progressReadout(position, sliderPosition)
+    val upper = readout.durationMs ?: 0L
 
     BoxWithConstraints() {
         val maxW = maxWidth
@@ -915,20 +969,19 @@ fun ControlsContent(
             }
 
             Slider(
-                value = (sliderPosition ?: position).toFloat(),
-                valueRange = 0f..(if (duration == C.TIME_UNSET) 0f else duration.toFloat()),
+                value = readout.fillPositionMs.toFloat(),
+                valueRange = 0f..upper.toFloat(),
+                enabled = readout.seekable,
                 onValueChange = {
-                    sliderPosition = it.toLong()
-                    // slider too granular for this haptic to feel right
-//                    haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+                    scrub.move(renderedWindow, playerConnection.currentSeekSnapshot(), it.toLong())
                 },
                 onValueChangeFinished = {
-                    sliderPosition?.let {
-                        playerConnection.player.seekTo(it)
-                        position = it
+                    scrub.release(playerConnection.currentSeekSnapshot())?.let {
+                        if (playerConnection.seekFromUi(it.window, it.positionMs)) {
+                            position = playerConnection.currentSeekSnapshot().positionMs
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                        }
                     }
-                    sliderPosition = null
-                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                 },
                 thumb = { Spacer(modifier = Modifier.size(0.dp)) },
                 track = { sliderState ->
@@ -936,7 +989,7 @@ fun ControlsContent(
                         sliderState = sliderState,
                         colors = SliderDefaults.colors(),
                         style = sliderStyle,
-                        animate = isPlaying && sliderPosition == null
+                        animate = seekFrame.playing && sliderPosition == null
                     )
                 },
                 modifier = Modifier.padding(horizontal = PlayerHorizontalPadding)
@@ -950,7 +1003,7 @@ fun ControlsContent(
                     .padding(horizontal = PlayerHorizontalPadding + 4.dp)
             ) {
                 Text(
-                    text = makeTimeString(sliderPosition ?: position),
+                    text = makeTimeString(readout.elapsedMs),
                     style = MaterialTheme.typography.labelMedium,
                     color = onBackgroundColor,
                     maxLines = 1,
@@ -958,7 +1011,7 @@ fun ControlsContent(
                 )
 
                 Text(
-                    text = if (duration != C.TIME_UNSET) makeTimeString(duration) else "",
+                    text = readout.durationMs?.let { makeTimeString(it) }.orEmpty(),
                     style = MaterialTheme.typography.labelMedium,
                     color = onBackgroundColor,
                     maxLines = 1,
@@ -984,7 +1037,7 @@ fun ControlsContent(
                             .padding(4.dp)
                             .align(Alignment.Center),
                         color = onBackgroundColor,
-                        enabled = playerConnection.player.currentMediaItem != null,
+                        enabled = canShuffle,
                         onClick = {
                             playerConnection.triggerShuffle()
                             haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
@@ -998,13 +1051,11 @@ fun ControlsContent(
                         enabled = canSkipPrevious,
                         modifier = Modifier
                             .size(32.dp)
-                            .align(Alignment.Center),
+                            .align(Alignment.Center)
+                            .semantics { contentDescription = previousLabel },
                         color = onBackgroundColor,
                         onClick = {
-                            if (playerConnection.player.currentMediaItem == null) {
-                                queueBoard.setCurrQueue()
-                            }
-                            playerConnection.player.seekToPrevious()
+                            playerConnection.skipPrevious()
                             haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
                         }
                     )
@@ -1018,7 +1069,7 @@ fun ControlsContent(
                                 .size(32.dp)
                                 .align(Alignment.Center),
                             color = onBackgroundColor,
-                            enabled = playerConnection.player.currentMediaItem != null,
+                            enabled = controlsReady,
                             onClick = {
                                 playerConnection.player.seekTo(playerConnection.player.currentPosition - seekIncrement.millisec)
                             }
@@ -1034,19 +1085,12 @@ fun ControlsContent(
                         .animateContentSize()
                         .clip(RoundedCornerShape(playPauseRoundness))
                         .background(MaterialTheme.colorScheme.primary)
-                        .clickable {
-                            if (playerConnection.player.currentMediaItem == null) {
-                                queueBoard.setCurrQueue()
-                                playerConnection.player.togglePlayPause()
-                            } else if (playbackState == STATE_ENDED) {
-                                playerConnection.player.seekTo(0, 0)
-                                playerConnection.player.playWhenReady = true
-                            } else {
-                                playerConnection.player.togglePlayPause()
-                            }
+                        .clickable(enabled = controlsReady, role = Role.Button, onClickLabel = playPauseLabel) {
+                            playerConnection.togglePlayback()
                             // play/pause is slightly harder haptic
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                         }
+                        .semantics { contentDescription = playPauseLabel }
                 ) {
                     Image(
                         imageVector = if (playbackState == STATE_ENDED) Icons.Rounded.Replay else if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
@@ -1068,7 +1112,7 @@ fun ControlsContent(
                                 .size(32.dp)
                                 .align(Alignment.Center),
                             color = onBackgroundColor,
-                            enabled = playerConnection.player.currentMediaItem != null,
+                            enabled = controlsReady,
                             onClick = {
                                 //ExoPlayer seek increment can only be set in builder
                                 //playerConnection.player.seekForward()
@@ -1086,10 +1130,11 @@ fun ControlsContent(
                         enabled = canSkipNext,
                         modifier = Modifier
                             .size(32.dp)
-                            .align(Alignment.Center),
+                            .align(Alignment.Center)
+                            .semantics { contentDescription = nextLabel },
                         color = onBackgroundColor,
                         onClick = {
-                            playerConnection.player.seekToNext()
+                            playerConnection.skipNext()
                             haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
                         }
                     )
@@ -1108,7 +1153,7 @@ fun ControlsContent(
                             .padding(4.dp)
                             .align(Alignment.Center),
                         color = onBackgroundColor,
-                        enabled = playerConnection.player.currentMediaItem != null,
+                        enabled = controlsReady,
                         onClick = {
                             playerConnection.player.toggleRepeatMode()
                             haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
@@ -1119,6 +1164,7 @@ fun ControlsContent(
 
             // queue hint for landscape
             if (showQueueHint) {
+                val queueLabel = stringResource(R.string.queue)
                 Spacer(Modifier.height(12.dp))
                 Row(
                     horizontalArrangement = Arrangement.Center,
@@ -1126,23 +1172,17 @@ fun ControlsContent(
                     modifier = Modifier
                         .height(QueuePeekHeight)
                         .fillMaxWidth()
-                        .clickable(
-                            onClick = {
-                                queueSheetState.expandSoft()
-                                haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
-                            }
-                        )
+                        .semantics { contentDescription = queueLabel }
+                        .clickable(role = Role.Button) {
+                            queueSheetState.expandSoft()
+                            haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
+                        }
                 ) {
-                    IconButton(onClick = {
-                        queueSheetState.expandSoft()
-                        haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
-                    }) {
-                        Icon(
-                            imageVector = Icons.Rounded.ExpandLess,
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            contentDescription = null,
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Rounded.ExpandLess,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        contentDescription = null,
+                    )
                 }
             }
         }

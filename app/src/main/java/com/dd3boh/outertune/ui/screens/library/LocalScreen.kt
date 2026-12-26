@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -32,10 +31,10 @@ import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -49,7 +48,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -96,8 +94,6 @@ import com.dd3boh.outertune.constants.LocalSongSortDescendingKey
 import com.dd3boh.outertune.constants.LocalSongSortTypeKey
 import com.dd3boh.outertune.constants.LocalViewTypeKey
 import com.dd3boh.outertune.constants.SwipeToQueueKey
-import com.dd3boh.outertune.models.toMediaMetadata
-import com.dd3boh.outertune.playback.queues.ListQueue
 import com.dd3boh.outertune.ui.component.ChipsRow
 import com.dd3boh.outertune.ui.component.EmptyPlaceholder
 import com.dd3boh.outertune.ui.component.LazyColumnScrollbar
@@ -113,16 +109,17 @@ import com.dd3boh.outertune.ui.component.SortHeader
 import com.dd3boh.outertune.ui.component.button.IconButton
 import com.dd3boh.outertune.ui.component.items.SongGridItem
 import com.dd3boh.outertune.ui.component.items.SongListItem
+import com.dd3boh.outertune.ui.component.rememberLocalQueueActions
 import com.dd3boh.outertune.ui.utils.MEDIA_PERMISSION_LEVEL
 import com.dd3boh.outertune.utils.rememberEnumPreference
 import com.dd3boh.outertune.utils.rememberPreference
 import com.dd3boh.outertune.viewmodels.LocalLibraryViewModel
-import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import com.dd3boh.outertune.db.entities.Song
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class, FlowPreview::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LocalScreen(
     navController: NavController,
@@ -164,7 +161,15 @@ fun LocalScreen(
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue())
     }
-    val filteredSongs = viewModel.filteredSongs
+    // Every visible query owns its result slot. Compose discards the old slot immediately on
+    // query/visibility change; its cancellation cannot write into the new query's list.
+    var retrySearch by remember(isSearching, query.text) { mutableStateOf(0) }
+    var searchResult by remember(isSearching, query.text, retrySearch) { mutableStateOf<List<Song>?>(null) }
+    var searchFailed by remember(isSearching, query.text, retrySearch) { mutableStateOf(false) }
+    val filteredSongs = searchResult.orEmpty()
+    val localQueueActions = rememberLocalQueueActions(
+        Triple(filter, viewType, if (isSearching) query.text else "")
+    ) ?: return
     val focusRequester = remember { FocusRequester() }
 
     LaunchedEffect(isSearching) {
@@ -172,9 +177,15 @@ fun LocalScreen(
             focusRequester.requestFocus()
         }
     }
-    LaunchedEffect(query) {
-        snapshotFlow { query }.debounce(300L).collectLatest {
-            viewModel.search(it.text)
+    LaunchedEffect(isSearching, query.text, retrySearch) {
+        if (!isSearching || query.text.isBlank()) return@LaunchedEffect
+        try {
+            delay(300L)
+            searchResult = viewModel.search(query.text)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            searchFailed = true
         }
     }
     if (isSearching) {
@@ -260,7 +271,7 @@ fun LocalScreen(
                 ) {
                     Icon(
                         imageVector = if (isSearching) Icons.Rounded.Close else Icons.Rounded.Search,
-                        contentDescription = null
+                        contentDescription = stringResource(if (isSearching) R.string.local_search_close else R.string.search)
                     )
                 }
 
@@ -435,6 +446,24 @@ fun LocalScreen(
                     }
                 }
 
+                if (query.text.isNotBlank()) {
+                    when {
+                        searchFailed -> item(key = "local-search-failure") {
+                            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                                Text(stringResource(R.string.local_search_failed))
+                                TextButton(onClick = { retrySearch++ }) { Text(stringResource(R.string.retry)) }
+                            }
+                        }
+                        searchResult == null -> item(key = "local-search-loading") {
+                            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator()
+                            }
+                        }
+                        filteredSongs.isEmpty() -> item(key = "local-search-empty") {
+                            EmptyPlaceholder(icon = Icons.Rounded.Search, text = stringResource(R.string.no_results_found))
+                        }
+                    }
+                }
                 val thumbnailSize = (ListThumbnailSize.value * density.density).roundToInt()
                 itemsIndexed(
                     items = filteredSongs,
@@ -451,14 +480,13 @@ fun LocalScreen(
                         isSelected = false,
                         onSelectedChange = {},
                         swipeEnabled = swipeEnabled,
+                        localQueueActions = localQueueActions,
                         thumbnailSize = thumbnailSize,
                         onPlay = {
-                            playerConnection.playQueue(
-                                ListQueue(
-                                    title = resources.getString(R.string.local_files),
-                                    items = filteredSongs.map { it.toMediaMetadata() },
-                                    startIndex = index
-                                )
+                            localQueueActions.play(
+                                title = resources.getString(R.string.local_files),
+                                songs = filteredSongs.toList(),
+                                selectedIndex = index,
                             )
                         },
                         modifier = Modifier
@@ -522,14 +550,13 @@ fun LocalScreen(
                                         isSelected = false,
                                         onSelectedChange = {},
                                         swipeEnabled = swipeEnabled,
+                                        localQueueActions = localQueueActions,
                                         thumbnailSize = thumbnailSize,
                                         onPlay = {
-                                            playerConnection.playQueue(
-                                                ListQueue(
-                                                    title = resources.getString(R.string.local_files),
-                                                    items = songs.map { it.toMediaMetadata() },
-                                                    startIndex = index
-                                                )
+                                            localQueueActions.play(
+                                                title = resources.getString(R.string.local_files),
+                                                songs = songs,
+                                                selectedIndex = index,
                                             )
                                         },
                                         modifier = Modifier
@@ -700,12 +727,10 @@ fun LocalScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clickable {
-                                                playerConnection.playQueue(
-                                                    ListQueue(
-                                                        title = resources.getString(R.string.local_files),
-                                                        items = songs.map { it.toMediaMetadata() },
-                                                        startIndex = index
-                                                    )
+                                                localQueueActions.play(
+                                                    title = resources.getString(R.string.local_files),
+                                                    songs = songs,
+                                                    selectedIndex = index,
                                                 )
                                             }
                                             .animateItem()
@@ -828,11 +853,5 @@ fun LocalScreen(
             }
         }
 
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
-                .align(Alignment.BottomCenter)
-        )
     }
 }

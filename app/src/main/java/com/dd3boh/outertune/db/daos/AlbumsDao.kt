@@ -20,6 +20,7 @@ import com.dd3boh.outertune.db.entities.AlbumWithSongs
 import com.dd3boh.outertune.db.entities.ArtistEntity
 import com.dd3boh.outertune.db.entities.Song
 import com.dd3boh.outertune.db.entities.SongAlbumMap
+import com.dd3boh.outertune.db.entities.SongEntity
 import com.dd3boh.outertune.extensions.reversed
 import com.zionhuang.innertube.models.AlbumItem
 import kotlinx.coroutines.flow.Flow
@@ -33,9 +34,10 @@ import kotlinx.coroutines.flow.map
 interface AlbumsDao : ArtistsDao {
 
     // region Gets
+    // Persisted download timestamps 0 and 1 mean invalid and in-progress, not completed.
     @Transaction
     @Query("""
-        SELECT album.*, count(song.dateDownload) downloadCount
+        SELECT album.*, SUM(CASE WHEN song.dateDownload > 1 THEN 1 ELSE 0 END) AS downloadCount
         FROM album
             LEFT JOIN song ON song.albumId = album.id
         WHERE album.id = :id
@@ -48,7 +50,7 @@ interface AlbumsDao : ArtistsDao {
 
     @Transaction
     @Query("""
-        SELECT album.*, count(song.dateDownload) downloadCount
+        SELECT album.*, SUM(CASE WHEN song.dateDownload > 1 THEN 1 ELSE 0 END) AS downloadCount
         FROM album
             LEFT JOIN song ON song.albumId = album.id
         WHERE album.title LIKE '%' || :query || '%' AND (song.inLibrary IS NOT NULL OR song.dateDownload IS NOT NULL)
@@ -56,6 +58,17 @@ interface AlbumsDao : ArtistsDao {
         LIMIT :previewSize
     """)
     fun searchAlbums(query: String, previewSize: Int = Int.MAX_VALUE): Flow<List<Album>>
+
+    @Transaction
+    @Query("""
+        SELECT album.*, SUM(CASE WHEN song.dateDownload > 1 THEN 1 ELSE 0 END) AS downloadCount
+        FROM album
+            LEFT JOIN song ON song.albumId = album.id
+        WHERE album.title LIKE :literalPattern ESCAPE '\' AND (song.inLibrary IS NOT NULL OR song.dateDownload IS NOT NULL)
+        GROUP BY album.id
+        LIMIT :previewSize
+    """)
+    fun searchLibraryAlbums(literalPattern: String, previewSize: Int = Int.MAX_VALUE): Flow<List<Album>>
 
     @Transaction
     @Query("""
@@ -93,7 +106,7 @@ interface AlbumsDao : ArtistsDao {
 
     @Transaction
     @Query("""
-        SELECT album.*, count(song.dateDownload) downloadCount
+        SELECT album.*, SUM(CASE WHEN song.dateDownload > 1 THEN 1 ELSE 0 END) AS downloadCount
         FROM album
             LEFT JOIN song ON song.albumId = album.id
         WHERE album.id = :albumId
@@ -107,7 +120,7 @@ interface AlbumsDao : ArtistsDao {
 
     @Transaction
     @Query("""
-        SELECT album.*, count(song.dateDownload) downloadCount
+        SELECT album.*, SUM(CASE WHEN song.dateDownload > 1 THEN 1 ELSE 0 END) AS downloadCount
         FROM album
             JOIN song ON album.id = song.albumId
             JOIN event ON song.id = event.songId
@@ -120,7 +133,7 @@ interface AlbumsDao : ArtistsDao {
 
     @Transaction
     @Query("""
-        SELECT album.*, count(song.dateDownload) downloadCount
+        SELECT album.*, SUM(CASE WHEN song.dateDownload > 1 THEN 1 ELSE 0 END) AS downloadCount
         FROM album_artist_map 
             JOIN album ON album_artist_map.albumId = album.id
             JOIN song ON album_artist_map.albumId = song.albumId
@@ -132,7 +145,7 @@ interface AlbumsDao : ArtistsDao {
 
     @Transaction
     @Query("""
-        SELECT album.*, count(song.dateDownload) downloadCount
+        SELECT album.*, SUM(CASE WHEN song.dateDownload > 1 THEN 1 ELSE 0 END) AS downloadCount
         FROM album_artist_map
             JOIN album ON album_artist_map.albumId = album.id
             JOIN song ON album_artist_map.albumId = song.albumId
@@ -142,7 +155,7 @@ interface AlbumsDao : ArtistsDao {
     fun artistAlbums(artistId: String): Flow<List<Album>>
 
     @Transaction
-    @RawQuery(observedEntities = [AlbumEntity::class])
+    @RawQuery(observedEntities = [AlbumEntity::class, SongEntity::class, SongAlbumMap::class])
     fun _getAlbum(query: SupportSQLiteQuery): Flow<List<Album>>
 
     fun albums(filter: AlbumFilter, sortType: AlbumSortType, descending: Boolean, localOnly: Boolean? = null): Flow<List<Album>> {
@@ -173,7 +186,7 @@ interface AlbumsDao : ArtistsDao {
         }
 
         val query = SimpleSQLiteQuery("""
-            SELECT album.*, count(song.dateDownload) downloadCount
+            SELECT album.*, SUM(CASE WHEN song.dateDownload > 1 THEN 1 ELSE 0 END) AS downloadCount
             FROM album
                 LEFT JOIN song_album_map ON album.id = song_album_map.albumId
                 LEFT JOIN song ON song.id = song_album_map.songId
@@ -218,11 +231,11 @@ interface AlbumsDao : ArtistsDao {
                        JOIN
                    (SELECT songId, SUM(playTime) AS newPlayTime
                     FROM event
-                    WHERE timestamp > (:now - 86400000 * 30 * 1)
+                    WHERE countsAsHistory = 1 AND isDurationKnown = 1 AND timestamp > (:now - 86400000 * 30 * 1)
                     GROUP BY songId
                     ORDER BY newPlayTime) as n
                    ON event.songId = n.songId
-              WHERE timestamp < (:now - 86400000 * 30 * 1)
+              WHERE event.countsAsHistory = 1 AND event.isDurationKnown = 1 AND event.timestamp < (:now - 86400000 * 30 * 1)
               GROUP BY n.songId
               ORDER BY oldPlayTime) AS t
                  JOIN song on song.id = t.eid
@@ -238,7 +251,7 @@ interface AlbumsDao : ArtistsDao {
         FROM event
                  JOIN
              song ON event.songId = song.id
-        WHERE event.timestamp > (:now - 86400000 * 7 * 2)
+        WHERE event.countsAsHistory = 1 AND event.isDurationKnown = 1 AND event.timestamp > (:now - 86400000 * 7 * 2)
         GROUP BY song.albumId
         HAVING song.albumId IS NOT NULL
         ORDER BY sum(event.playTime) DESC
@@ -278,7 +291,7 @@ interface AlbumsDao : ArtistsDao {
         albumItem.artists
             ?.map { artist ->
                 ArtistEntity(
-                    id = artist.id ?: artistByName(artist.name)?.id ?: ArtistEntity.generateArtistId(),
+                    id = artist.id ?: artistByScopedName(artist.name, isLocal = false)?.id ?: ArtistEntity.generateArtistId(),
                     name = artist.name
                 )
             }

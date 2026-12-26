@@ -149,6 +149,11 @@ fun SettingsScreen(
                 onClick = { navController.navigate("settings/storage") }
             )
             PreferenceEntry(
+                title = { Text(stringResource(R.string.download_management_title)) },
+                icon = { Icon(Icons.Rounded.Storage, null) },
+                onClick = { navController.navigate("settings/download_manager") }
+            )
+            PreferenceEntry(
                 title = { Text(stringResource(R.string.backup_restore)) },
                 icon = { Icon(Icons.Rounded.Restore, null) },
                 onClick = { navController.navigate("settings/backup_restore") }

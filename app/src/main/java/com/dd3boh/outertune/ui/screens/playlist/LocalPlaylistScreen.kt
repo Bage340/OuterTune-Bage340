@@ -46,7 +46,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -59,7 +58,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,6 +76,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -114,6 +116,7 @@ import com.dd3boh.outertune.constants.SyncMode
 import com.dd3boh.outertune.constants.YtmSyncModeKey
 import com.dd3boh.outertune.db.entities.Playlist
 import com.dd3boh.outertune.db.entities.PlaylistSong
+import com.dd3boh.outertune.db.entities.canReorderLocalOccurrences
 import com.dd3boh.outertune.extensions.move
 import com.dd3boh.outertune.extensions.toMediaItem
 import com.dd3boh.outertune.models.toMediaMetadata
@@ -126,11 +129,17 @@ import com.dd3boh.outertune.ui.component.LazyColumnScrollbar
 import com.dd3boh.outertune.ui.component.ScrollToTopManager
 import com.dd3boh.outertune.ui.component.SelectHeader
 import com.dd3boh.outertune.ui.component.SortHeader
+import com.dd3boh.outertune.ui.component.VisibleSelection
+import com.dd3boh.outertune.ui.component.VisibleSelectionScope
+import com.dd3boh.outertune.ui.component.playlistOccurrenceKey
+import com.dd3boh.outertune.ui.component.rememberExplicitDropDetector
+import com.dd3boh.outertune.ui.component.rememberVisibleSelectionKeys
 import com.dd3boh.outertune.ui.component.button.IconButton
 import com.dd3boh.outertune.ui.component.items.PlaylistThumbnail
 import com.dd3boh.outertune.ui.component.items.SongListItem
 import com.dd3boh.outertune.ui.dialog.DefaultDialog
 import com.dd3boh.outertune.ui.dialog.TextFieldDialog
+import com.dd3boh.outertune.ui.screens.DownloadManagementScreen
 import com.dd3boh.outertune.ui.utils.backToMain
 import com.dd3boh.outertune.ui.utils.getNSongsString
 import com.dd3boh.outertune.utils.getDownloadState
@@ -146,13 +155,16 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import kotlin.math.roundToInt
+import java.time.LocalDateTime
 
 @OptIn(ExperimentalMaterial3Api::class, FlowPreview::class)
 @Composable
@@ -162,6 +174,12 @@ fun LocalPlaylistScreen(
     viewModel: LocalPlaylistViewModel = hiltViewModel(),
 ) {
     if (UI_DEBUG) Log.v("LocalPlaylistScreen", "P_RC-1")
+    val playlistWithSongs by viewModel.playlistWithSongs.collectAsState()
+    val reference = playlistWithSongs.first?.takeIf { it.playlist.isLocalBookmark }
+    if (reference != null) {
+        AppPlaylistBookmarkScreen(navController, reference, playlistWithSongs.second)
+        return
+    }
     val context = LocalContext.current
     val downloadUtil = LocalDownloadUtil.current
     val density = LocalDensity.current
@@ -170,7 +188,20 @@ fun LocalPlaylistScreen(
     val playerConnection = LocalPlayerConnection.current ?: return
     val snackbarHostState = LocalSnackbarHostState.current
 
-    val playlistWithSongs by viewModel.playlistWithSongs.collectAsState()
+    var showDownloadManagement by rememberSaveable { mutableStateOf(false) }
+    val playlistForDownloads = playlistWithSongs.first
+    if (showDownloadManagement && playlistForDownloads != null) {
+        Dialog(
+            onDismissRequest = { showDownloadManagement = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            DownloadManagementScreen(
+                onBack = { showDownloadManagement = false },
+                playlistEntries = playlistWithSongs.second.map { it.song.id },
+                playlistTitle = playlistForDownloads.playlist.name,
+            )
+        }
+    }
 
     val isPlaying by playerConnection.isPlaying.collectAsState()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
@@ -182,17 +213,11 @@ fun LocalPlaylistScreen(
     val swipeEnabled by rememberPreference(SwipeToQueueKey, true)
     val syncMode by rememberEnumPreference(key = YtmSyncModeKey, defaultValue = SyncMode.RW)
 
-    var inSelectMode by rememberSaveable { mutableStateOf(false) }
-    val selection = rememberSaveable(
-        saver = listSaver<MutableList<String>, String>(
-            save = { it.toList() },
-            restore = { it.toMutableStateList() }
-        )
-    ) { mutableStateListOf() }
-    val onExitSelectionMode = {
-        inSelectMode = false
-        selection.clear()
-    }
+    val orderOwner = playlistWithSongs.first?.playlist
+    val isLocalPlaylist = orderOwner?.isLocal == true
+    val canReorderLocally = orderOwner?.canReorderLocalOccurrences() == true
+    var localDrag by remember(viewModel) { mutableStateOf<LocalPlaylistOccurrenceDrag?>(null) }
+    var pendingLocalDrop by remember(viewModel) { mutableStateOf<LocalPlaylistOccurrenceDrag?>(null) }
 
     // search
     var isSearching by rememberSaveable { mutableStateOf(false) }
@@ -209,39 +234,82 @@ fun LocalPlaylistScreen(
         }
     }
 
-    LaunchedEffect(query) {
-        snapshotFlow { searchQuery }.debounce { 300L }.collectLatest {
-            if (searchQuery.text != query.text) {
-                searchQuery = query
+    if (!isLocalPlaylist) {
+        // Keep the existing behavior for synchronized playlists.
+        LaunchedEffect(query) {
+            snapshotFlow { searchQuery }.debounce { 300L }.collectLatest {
+                if (searchQuery.text != query.text) {
+                    searchQuery = query
 
-                if (!searchQuery.text.isEmpty()) {
-                    mutableSongs.clear()
-                    mutableSongs.addAll(
-                        playlistWithSongs.second.filter { song ->
-                            song.song.title.contains(searchQuery.text, ignoreCase = true) || song.song.artists.fastAny {
-                                it.name.contains(searchQuery.text, ignoreCase = true)
-                            }
-                        }
-                    )
+                    if (searchQuery.text.isNotEmpty()) {
+                        mutableSongs.clear()
+                        mutableSongs.addAll(playlistWithSongs.second.filter { it.matchesPlaylistQuery(searchQuery.text) })
+                    }
                 }
             }
         }
     }
 
+    var inSelectMode by rememberSaveable { mutableStateOf(false) }
+    fun canUseLocalOrder(): Boolean = canReorderLocally && !locked && !isSearching && !inSelectMode &&
+        sortType == PlaylistSongSortType.CUSTOM
+
+    fun ownsCurrentLocalOrder(drag: LocalPlaylistOccurrenceDrag): Boolean {
+        val (current, songs) = viewModel.playlistWithSongs.value
+        return canUseLocalOrder() && drag.matches(current?.playlist, songs)
+    }
+
+    val committedSongs = playlistWithSongs.second
+    val canShowLocalOrder = canUseLocalOrder()
+    LaunchedEffect(orderOwner, committedSongs, canShowLocalOrder) {
+        val drag = localDrag ?: return@LaunchedEffect
+        if (!canShowLocalOrder || !drag.matches(orderOwner, committedSongs)) localDrag = null
+    }
+    val localPreview = (localDrag ?: pendingLocalDrop)?.takeIf {
+        canUseLocalOrder() && it.matches(orderOwner, committedSongs)
+    }?.preview
+    val displayedSongs = if (isLocalPlaylist) {
+        if (isSearching) {
+            val searchText = query.text
+            remember(committedSongs, searchText) {
+                if (searchText.isBlank()) committedSongs else committedSongs.filter { it.matchesPlaylistQuery(searchText) }
+            }
+        } else localPreview ?: committedSongs
+    } else {
+        mutableSongs.toList()
+    }
+    val selectionScope = VisibleSelectionScope(viewModel.playlistId, query.text.takeIf { isSearching })
+    val localSelection = rememberVisibleSelectionKeys(selectionScope)
+    val legacySelection = rememberSaveable(
+        saver = listSaver<MutableList<String>, String>(
+            save = { it.toList() },
+            restore = { it.toMutableStateList() }
+        )
+    ) { mutableStateListOf() }
+    val selection = if (isLocalPlaylist) localSelection else legacySelection
+    val visibleSelection = remember(displayedSongs) {
+        VisibleSelection(displayedSongs) { playlistOccurrenceKey(it.map.id) }
+    }
+    val onExitSelectionMode = {
+        inSelectMode = false
+        selection.clear()
+    }
+    val onExitSearch = {
+        if (isLocalPlaylist) onExitSelectionMode()
+        isSearching = false
+        query = TextFieldValue()
+    }
     if (inSelectMode) {
         BackHandler(onBack = onExitSelectionMode)
     } else if (isSearching) {
-        BackHandler {
-            isSearching = false
-            query = TextFieldValue()
-        }
+        BackHandler(onBack = onExitSearch)
     }
 
     val editable: Boolean =
-        playlistWithSongs.first?.playlist?.isLocal == true || (playlistWithSongs.first?.playlist?.isEditable == true && syncMode == SyncMode.RW)
+        isLocalPlaylist || (playlistWithSongs.first?.playlist?.isEditable == true && syncMode == SyncMode.RW)
 
-    LaunchedEffect(playlistWithSongs.second, isSearching) {
-        if (!isSearching) {
+    LaunchedEffect(playlistWithSongs.second, isSearching, isLocalPlaylist) {
+        if (!isSearching && !isLocalPlaylist) {
             mutableSongs.apply {
                 clear()
                 addAll(playlistWithSongs.second)
@@ -262,7 +330,7 @@ fun LocalPlaylistScreen(
                 initialTextFieldValue = TextFieldValue(playlistEntity.name, TextRange(playlistEntity.name.length)),
                 onDone = { name ->
                     database.query {
-                        update(playlistEntity.copy(name = name))
+                        renamePlaylist(playlistEntity.id, name)
                     }
 
                     viewModel.viewModelScope.launch(syncCoroutine) {
@@ -358,8 +426,14 @@ fun LocalPlaylistScreen(
     val reorderableState = rememberReorderableLazyListState(
         lazyListState = lazyListState,
 //        scrollThresholdPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues()
-    ) { from, to ->
-        if (to.index >= headerItems && from.index >= headerItems) {
+    ) move@{ from, to ->
+        if (isLocalPlaylist) {
+            val drag = localDrag ?: return@move
+            if (!ownsCurrentLocalOrder(drag)) return@move
+            val fromId = from.key as? Int ?: return@move
+            val toId = to.key as? Int ?: return@move
+            localDrag = drag.across(fromId, toId)
+        } else if (to.index >= headerItems && from.index >= headerItems) {
             val currentDragInfo = dragInfo
             dragInfo = if (currentDragInfo == null) {
                 (from.index - headerItems) to (to.index - headerItems)
@@ -371,8 +445,41 @@ fun LocalPlaylistScreen(
         }
     }
 
-    LaunchedEffect(reorderableState.isAnyItemDragging) {
-        if (!reorderableState.isAnyItemDragging) {
+    fun finishLocalDrag(ticket: Any, released: Boolean) {
+        val drag = localDrag ?: return
+        if (drag.ticket !== ticket) return
+        localDrag = null
+        val destination = drag.releasedDestination(ticket, released) ?: return
+        if (!ownsCurrentLocalOrder(drag)) return
+        pendingLocalDrop = drag
+        viewModel.viewModelScope.launch {
+            try {
+                val applied = withContext(Dispatchers.IO) {
+                    database.reorderLocalPlaylistOccurrence(drag.owner, drag.originalOccurrences, drag.movingId, destination)
+                }
+                if (applied) {
+                    // Show the accepted order until the canonical Room projection arrives, without replaying the write.
+                    withTimeoutOrNull(1_500) {
+                        viewModel.playlistWithSongs.first { (current, rows) -> !drag.matches(current?.playlist, rows) }
+                    }
+                } else {
+                    Toast.makeText(context, R.string.local_playlist_order_changed, Toast.LENGTH_SHORT).show()
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.e("LocalPlaylist", "Could not apply the local playlist order", error)
+                Toast.makeText(context, R.string.error_unknown, Toast.LENGTH_SHORT).show()
+            } finally {
+                if (pendingLocalDrop?.ticket === ticket) pendingLocalDrop = null
+            }
+        }
+    }
+
+    LaunchedEffect(reorderableState.isAnyItemDragging, isLocalPlaylist) {
+        if (isLocalPlaylist) {
+            dragInfo = null
+        } else if (!reorderableState.isAnyItemDragging) {
             dragInfo?.let { (from, to) ->
                 dragInfo = null
                 val remotePlaylistId = playlistWithSongs.first?.playlist
@@ -483,8 +590,14 @@ fun LocalPlaylistScreen(
                             SortHeader(
                                 sortType = sortType,
                                 sortDescending = sortDescending,
-                                onSortTypeChange = onSortTypeChange,
-                                onSortDescendingChange = onSortDescendingChange,
+                                onSortTypeChange = {
+                                    localDrag = null
+                                    onSortTypeChange(it)
+                                },
+                                onSortDescendingChange = {
+                                    localDrag = null
+                                    onSortDescendingChange(it)
+                                },
                                 sortTypeText = { sortType ->
                                     when (sortType) {
                                         PlaylistSongSortType.CUSTOM -> R.string.sort_by_custom
@@ -500,7 +613,10 @@ fun LocalPlaylistScreen(
 
                             if (editable && !(inSelectMode || isSearching)) {
                                 IconButton(
-                                    onClick = { locked = !locked },
+                                    onClick = {
+                                        localDrag = null
+                                        locked = !locked
+                                    },
                                     modifier = Modifier.padding(horizontal = 6.dp)
                                 ) {
                                     Icon(
@@ -517,7 +633,7 @@ fun LocalPlaylistScreen(
             // songs
             val thumbnailSize = (ListThumbnailSize.value * density.density).roundToInt()
             itemsIndexed(
-                items = mutableSongs,
+                items = displayedSongs,
                 key = { _, song -> song.map.id },
                 contentType = { _, song -> CONTENT_TYPE_SONG },
             ) { index, song ->
@@ -526,6 +642,21 @@ fun LocalPlaylistScreen(
                     key = song.map.id,
                     enabled = editable
                 ) {
+                    val selectionKey = if (isLocalPlaylist) playlistOccurrenceKey(song.map.id) else song.song.id
+                    val localHandle = if (canUseLocalOrder()) {
+                        val detector = rememberExplicitDropDetector(
+                            onStart = start@{
+                                if (!canUseLocalOrder() || localDrag != null || pendingLocalDrop != null) return@start null
+                                val drag = LocalPlaylistOccurrenceDrag.begin(orderOwner, committedSongs, song.map.id)
+                                    ?: return@start null
+                                if (!ownsCurrentLocalOrder(drag)) return@start null
+                                localDrag = drag
+                                drag.ticket
+                            },
+                            onFinish = ::finishLocalDrag,
+                        )
+                        Modifier.draggableHandle(enabled = pendingLocalDrop == null, dragGestureDetector = detector)
+                    } else null
                     SongListItem(
                         song = song.song,
                         thumbnailSize = thumbnailSize,
@@ -538,27 +669,34 @@ fun LocalPlaylistScreen(
                         isPlaying = isPlaying,
                         swipeEnabled = swipeEnabled,
                         onSelectedChange = {
+                            localDrag = null
                             inSelectMode = true
                             if (it) {
-                                selection.add(song.song.id)
+                                if (!isLocalPlaylist || selectionKey !in selection) selection.add(selectionKey)
                             } else {
-                                selection.remove(song.song.id)
+                                selection.remove(selectionKey)
                             }
                         },
                         inSelectMode = inSelectMode,
-                        isSelected = selection.contains(song.song.id),
+                        isSelected = selectionKey in selection,
 
-                        onPlay = {
+                        onPlay = play@{
+                            if (isLocalPlaylist && (localDrag != null || pendingLocalDrop != null)) return@play
                             playerConnection.playQueue(
                                 ListQueue(
                                     title =  playlistWithSongs.first!!.playlist.name,
-                                    items = mutableSongs.map { it.song.toMediaMetadata() },
+                                    items = displayedSongs.map { it.song.toMediaMetadata() },
                                     startIndex = index,
-                                    playlistId =  playlistWithSongs.first?.playlist?.browseId
+                                    playlistId =  playlistWithSongs.first?.playlist?.browseId,
+                                    protectSavedQueues = isLocalPlaylist
                                 )
                             )
                         },
-                        dragHandleModifier = if (sortType == PlaylistSongSortType.CUSTOM && !locked && !isSearching && editable) Modifier.draggableHandle() else null,
+                        dragHandleModifier = if (isLocalPlaylist) localHandle else {
+                            if (sortType == PlaylistSongSortType.CUSTOM && !locked && !isSearching && editable) {
+                                Modifier.draggableHandle()
+                            } else null
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(MaterialTheme.colorScheme.background),
@@ -603,8 +741,14 @@ fun LocalPlaylistScreen(
             },
             actions = {
                 if (!isSearching) {
+                    if (playlistForDownloads != null && playlistWithSongs.second.any { !it.song.song.isLocal }) {
+                        IconButton(onClick = { showDownloadManagement = true }) {
+                            Icon(Icons.Rounded.Download, contentDescription = stringResource(R.string.download_management_title))
+                        }
+                    }
                     IconButton(
                         onClick = {
+                            localDrag = null
                             isSearching = true
                         }
                     ) {
@@ -618,15 +762,16 @@ fun LocalPlaylistScreen(
             navigationIcon = {
                 IconButton(
                     onClick = {
+                        localDrag = null
                         if (isSearching) {
-                            isSearching = false
-                            query = TextFieldValue()
+                            onExitSearch()
                         } else {
                             navController.navigateUp()
                         }
                     },
                     onLongClick = {
                         if (!isSearching) {
+                            localDrag = null
                             navController.backToMain()
                         }
                     }
@@ -642,29 +787,43 @@ fun LocalPlaylistScreen(
         )
 
         FloatingFooter(inSelectMode) {
+            val selectedLocalRows = if (isLocalPlaylist) {
+                val keys = localSelection.toList()
+                remember(visibleSelection, keys) { visibleSelection.selectedRows(keys) }
+            } else {
+                emptyList()
+            }
+            val songsForMenu = if (isLocalPlaylist) {
+                selectedLocalRows.map { it.song }
+            } else {
+                legacySelection.mapNotNull { id ->
+                    playlistWithSongs.second.find { it.song.id == id }?.song
+                }
+            }
             SelectHeader(
                 navController = navController,
-                selectedItems = selection.mapNotNull { id ->
-                    playlistWithSongs.second.find { it.song.id == id }?.song
-                }.map { it.toMediaMetadata() },
-                totalItemCount = playlistWithSongs.second.map { it.song }.size,
+                selectedItems = songsForMenu.map { it.toMediaMetadata() },
+                totalItemCount = if (isLocalPlaylist) visibleSelection.size else playlistWithSongs.second.size,
                 onSelectAll = {
                     selection.clear()
-                    selection.addAll(playlistWithSongs.second.map { it.song }.map { it.song.id })
+                    selection.addAll(
+                        if (isLocalPlaylist) visibleSelection.allKeys() else playlistWithSongs.second.map { it.song.id }
+                    )
                 },
                 onDeselectAll = { selection.clear() },
                 menuState = menuState,
-                onDismiss = onExitSelectionMode
+                onDismiss = onExitSelectionMode,
+                exactSelectionKey = if (isLocalPlaylist) {
+                    selectionScope to selectedLocalRows.map { playlistOccurrenceKey(it.map.id) }
+                } else null,
             )
         }
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-//                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.union(WindowInsets.ime))
-                .align(Alignment.BottomCenter)
-        )
     }
 }
+
+private fun PlaylistSong.matchesPlaylistQuery(query: String): Boolean =
+    song.song.title.contains(query, ignoreCase = true) ||
+        song.artists.fastAny { it.name.contains(query, ignoreCase = true) }
 
 
 @Composable
@@ -690,16 +849,18 @@ fun LocalPlaylistHeader(
     }
 
     val downloadUtil = LocalDownloadUtil.current
-    var downloadState by remember {
-        mutableIntStateOf(Download.STATE_STOPPED)
+    var downloadDates by remember {
+        mutableStateOf(emptyList<LocalDateTime?>())
     }
+    val downloadState = getDownloadState(downloadDates)
+    val cancelDownloadLabel = stringResource(android.R.string.cancel)
 
     LaunchedEffect(songs) {
         val remoteSongs = songs.filterNot { it.song.song.isLocal }
-        downloadState = Download.STATE_STOPPED
+        downloadDates = emptyList()
         if (remoteSongs.isEmpty()) return@LaunchedEffect
         downloadUtil.downloads.collect { downloads ->
-            downloadState = getDownloadState(remoteSongs.map { downloads[it.song.id] })
+            downloadDates = remoteSongs.map { downloads[it.song.id] }
         }
     }
 
@@ -800,6 +961,18 @@ fun LocalPlaylistHeader(
                             }
 
                             Download.STATE_QUEUED, Download.STATE_DOWNLOADING -> {
+                                if (downloadDates.any { getDownloadState(it) == Download.STATE_STOPPED }) {
+                                    IconButton(
+                                        onClick = {
+                                            downloadUtil.download(songs.map { it.song.toMediaMetadata() })
+                                        }
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Download,
+                                            contentDescription = stringResource(R.string.action_download),
+                                        )
+                                    }
+                                }
                                 IconButton(
                                     onClick = {
                                         downloadUtil.removeDownloads(songs.filterNot { it.song.song.isLocal }.map { it.song.id }, cancelOnly = true)
@@ -808,6 +981,7 @@ fun LocalPlaylistHeader(
                                     CircularProgressIndicator(
                                         strokeWidth = 2.dp,
                                         modifier = Modifier.size(24.dp)
+                                            .semantics { contentDescription = cancelDownloadLabel }
                                     )
                                 }
                             }
@@ -849,7 +1023,8 @@ fun LocalPlaylistHeader(
                     playerConnection.playQueue(
                         ListQueue(
                             title = playlist.playlist.name,
-                            items = songs.map { it.song.toMediaMetadata() }.toList()
+                            items = songs.map { it.song.toMediaMetadata() }.toList(),
+                            protectSavedQueues = playlist.playlist.isLocal
                         )
                     )
                 },
@@ -872,6 +1047,7 @@ fun LocalPlaylistHeader(
                             title = playlist.playlist.name,
                             items = songs.map { it.song.toMediaMetadata() },
                             startShuffled = true,
+                            protectSavedQueues = playlist.playlist.isLocal,
                         )
                     )
                 },

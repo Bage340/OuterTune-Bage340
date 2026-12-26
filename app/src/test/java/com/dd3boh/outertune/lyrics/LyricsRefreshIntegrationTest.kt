@@ -31,7 +31,7 @@ import org.robolectric.annotation.Config
 @Config(application = Application::class, sdk = [35])
 class LyricsRefreshIntegrationTest {
     @Test
-    fun manualRefreshRunsOneFetchAndPublishesFailureWithoutNegativeCache() = runBlocking {
+    fun manualRefreshRunsOnceAndReportsDisabledProvidersWithoutNegativeCache() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Application>()
         context.dataStore.edit {
             it[EnableLrcLibKey] = false
@@ -45,18 +45,20 @@ class LyricsRefreshIntegrationTest {
             val helper = LyricsHelper(context, database)
             val viewModel = LyricsMenuViewModel(helper, database)
             store.put("lyrics", viewModel)
-            // A local path excludes ID-only providers; disabling title providers gives a deterministic
-            // transient/unavailable lookup without making real network requests.
+            // A local path excludes ID-only providers. With every title provider disabled
+            // there is no request to fail, so the UI must not suggest a network retry.
             val song = MediaMetadata("local", "Local", emptyList(), 120, genre = null, isLocal = true)
             var starts = 0
             val observer = launch(Dispatchers.Unconfined) {
-                helper.fetchStates.collect { if (it[song.id] == LyricsFetchStatus.LOADING) starts++ }
+                helper.fetchStates.collect { if (it[song.id]?.status == LyricsFetchStatus.LOADING) starts++ }
             }
             viewModel.refetchLyrics(song)
             withTimeout(5000) { viewModel.viewModelScope.coroutineContext[Job]!!.children.toList().forEach { it.join() } }
             observer.cancel()
             assertEquals("Refresh must not perform a second lookup through getLyrics", 1, starts)
-            assertEquals(LyricsFetchStatus.FAILED, helper.fetchStates.value[song.id])
+            assertEquals(LyricsFetchStatus.PROVIDERS_DISABLED, helper.fetchStates.value[song.id]?.status)
+            assertEquals(LyricsFetchStatus.PROVIDERS_DISABLED,
+                lyricsDisplayStatus(false, false, helper.fetchStates.value.getValue(song.id).status))
             assertNull(database.lyrics(song.id).first())
             helper.fetchAndStoreRemote(song.copy(id = "prefetch"), LyricsFetchRole.PREFETCH)
             assertFalse("Background prefetch must not control the visible loading state", helper.fetchStates.value.containsKey("prefetch"))

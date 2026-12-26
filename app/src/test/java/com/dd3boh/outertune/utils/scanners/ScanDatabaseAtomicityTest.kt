@@ -12,6 +12,10 @@ import com.dd3boh.outertune.db.entities.SongEntity
 import com.dd3boh.outertune.db.entities.PlaylistEntity
 import com.dd3boh.outertune.db.entities.PlaylistSongMap
 import com.dd3boh.outertune.models.SongTempData
+import com.dd3boh.outertune.transfer.LocalReferenceAccess
+import com.dd3boh.outertune.transfer.TransferCodec
+import com.dd3boh.outertune.transfer.TransferFormat
+import com.dd3boh.outertune.transfer.TransferRepository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -23,10 +27,13 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.junit.rules.TemporaryFolder
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 import java.time.LocalDateTime
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -34,6 +41,8 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35])
 class ScanDatabaseAtomicityTest {
+    @get:Rule val ownedFiles = TemporaryFolder()
+
     private lateinit var database: MusicDatabase
     private lateinit var scanner: LocalMediaScanner
 
@@ -111,6 +120,44 @@ class ScanDatabaseAtomicityTest {
 
         assertTrue(failure is ScannerAbortException)
         assertEquals(listOf("existing"), database.allLocalDbSongs().map { it.song.id })
+    }
+
+    @Test
+    fun mediaStoreTotalsSeparateIndexedEntriesFromActuallyCommittedLocalRows() = runBlocking {
+        val existing = localSong("existing", "/music/existing.flac").song.song
+        val fresh = localSong("fresh", "/music/fresh.flac").song.song
+        database.insert(existing)
+        val result = database.withMediaStoreScanSummary(indexedEntries = 3) {
+            insert(fresh)
+            insert(fresh) // A conflict ignored by Room cannot be counted a second time.
+            update(existing.copy(title = "Refreshed metadata"))
+            insert(SongEntity(id = "remote", title = "Remote", isLocal = false, localPath = null))
+        }
+        assertEquals(MediaStoreScanSummary(3, 1), result)
+        assertEquals(2, database.storedLocalSongCountForScanner())
+    }
+
+    @Test
+    fun mediaStoreNoNewRowsCanStillBeASuccessfulNonemptyIndexRead() = runBlocking {
+        val stored = localSong("existing", "/music/existing.flac").song.song
+        database.insert(stored)
+        val result = database.withMediaStoreScanSummary(indexedEntries = 1) {
+            update(stored.copy(title = "Retagged"))
+        }
+        assertEquals(MediaStoreScanSummary(1, 0), result)
+        assertEquals("Retagged", database.allLocalDbSongs().single().song.title)
+    }
+
+    @Test
+    fun abortedMediaStoreScanNeverEmitsASummaryOrKeepsProvisionalRows() = runBlocking {
+        val result = runCatching {
+            database.withMediaStoreScanSummary(indexedEntries = 1) {
+                insert(localSong("provisional", "/music/provisional.flac").song.song)
+                throw ScannerAbortException("own interrupted fixture")
+            }
+        }
+        assertTrue(result.exceptionOrNull() is ScannerAbortException)
+        assertEquals(0, database.storedLocalSongCountForScanner())
     }
 
     @Test
@@ -207,6 +254,46 @@ class ScanDatabaseAtomicityTest {
     }
 
     @Test
+    fun looseDeltaNeverReassignsLikedPlaylistIdAndStrictPathsKeepBothAudioFiles() = runBlocking {
+        val a = File(ownedFiles.newFolder("A"), "Shared.wav").also { it.writeBytes(byteArrayOf(1, 2)) }
+        val b = File(ownedFiles.newFolder("B"), "Shared.wav").also { it.writeBytes(byteArrayOf(3, 4)) }
+        val title = "Same tags"
+        val likedAt = LocalDateTime.of(2026, 1, 2, 0, 0)
+        val old = localSong("saved-A", a.absolutePath, title)
+        val new = localSong("incoming-B", b.absolutePath, title)
+        val original = old.song.song.copy(liked = true, likedDate = likedAt)
+        database.insert(original)
+        val playlist = PlaylistEntity(id = "identity-playlist", name = "Owned", isLocal = true)
+        database.insert(playlist)
+        database.insert(PlaylistSongMap(playlistId = playlist.id, songId = original.id, position = 0))
+        database.insert(PlaylistSongMap(playlistId = playlist.id, songId = original.id, position = 2))
+
+        scanner.syncDB(database, arrayListOf(new), ScannerMatchCriteria.LEVEL_2, false, false)
+        assertEquals(listOf(original), database.allLocalDbSongs().map { it.song })
+        assertEquals(listOf(a.absolutePath, a.absolutePath),
+            database.playlistSongs(playlist.id).first().map { it.song.song.localPath })
+
+        scanner.syncDB(database, arrayListOf(new), ScannerMatchCriteria.LEVEL_2, false, true)
+        database.insert(PlaylistSongMap(playlistId = playlist.id, songId = new.song.id, position = 1))
+        scanner.syncDB(database, arrayListOf(new, old), ScannerMatchCriteria.LEVEL_2, false, false,
+            refreshExisting = true)
+
+        val items = database.playlistSongs(playlist.id).first()
+        assertEquals(listOf(original.id, new.song.id, original.id), items.map { it.song.id })
+        assertEquals(listOf(a.absolutePath, b.absolutePath, a.absolutePath), items.map { it.song.song.localPath })
+        assertEquals(listOf(0, 1, 2), items.map { it.map.position })
+        assertEquals(likedAt, items.first().song.song.likedDate)
+        assertTrue(items.first().song.song.liked)
+        val transfer = TransferRepository(database, LocalReferenceAccess { it == a.absolutePath || it == b.absolutePath })
+        val exported = TransferCodec.decode(TransferFormat.JSON,
+            transfer.export(TransferFormat.JSON, listOf(playlist.id), includeLibrary = false)).playlists.single()
+        assertEquals(listOf(a.absolutePath, b.absolutePath, a.absolutePath), exported.tracks.map { it.localUri })
+        assertEquals(listOf(original.id, new.song.id, original.id), exported.tracks.map { it.stableId })
+        assertEquals(listOf<Byte>(1, 2), a.readBytes().toList())
+        assertEquals(listOf<Byte>(3, 4), b.readBytes().toList())
+    }
+
+    @Test
     fun concurrentScannerTransactionsHideRolledBackRowsAndSerializeNextCommit() = runBlocking {
         val firstEntered = CompletableDeferred<Unit>()
         val releaseRollback = CompletableDeferred<Unit>()
@@ -242,12 +329,12 @@ class ScanDatabaseAtomicityTest {
         assertEquals(listOf("committed"), database.allLocalDbSongs().map { it.song.id })
     }
 
-    private fun localSong(id: String, path: String): SongTempData {
+    private fun localSong(id: String, path: String, title: String = id): SongTempData {
         return SongTempData(
             song = Song(
                 song = SongEntity(
                     id = id,
-                    title = id,
+                    title = title,
                     inLibrary = LocalDateTime.of(2026, 1, 1, 0, 0),
                     isLocal = true,
                     localPath = path,

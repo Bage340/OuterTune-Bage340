@@ -18,7 +18,9 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -29,6 +31,8 @@ import java.util.concurrent.atomic.AtomicInteger
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35])
 class TransferRepositoryTest {
+    @get:Rule val ownedFiles = TemporaryFolder()
+
     private lateinit var database: MusicDatabase
     private lateinit var repository: TransferRepository
     private val remote = TransferTrack(TrackSource.YOUTUBE, "AbCdEf12345", "Remote", listOf("One", "Two"), "Album", 120, liked = true, inLibrary = true)
@@ -59,6 +63,71 @@ class TransferRepositoryTest {
         assertEquals(document, exported)
     }
 
+    @Test fun importDoesNotAdmitPathThatWasUnresolvedAtExplicitReview() = runBlocking {
+        val current = ownedFiles.newFile("existing.wav").apply { writeBytes(byteArrayOf(1, 2)) }
+        val later = ownedFiles.root.resolve("appears-after-review.wav")
+        val pending = local.copy(stableId = "LSreviewSecond", localUri = "/music/appears-after-review.wav", title = "Later own file")
+        val files = mapOf(local.localUri to current, pending.localUri to later)
+        repository = TransferRepository(
+            database,
+            LocalReferenceAccess { reference -> files[reference]?.let { it.isFile && it.length() > 0 } == true },
+            RemoteTrackMetadataResolver { error("Only owned local fixtures in this review") },
+        )
+        val document = TransferDocument(listOf(local, pending),
+            listOf(TransferPlaylist("reviewed-old", "Reviewed older", listOf(local, pending, local))))
+        val preview = repository.prepareImport(TransferFormat.JSON, TransferCodec.encode(TransferFormat.JSON, document))
+        assertEquals(2, preview.staged.unresolvedCount)
+        assertFalse(later.exists())
+        later.writeBytes(byteArrayOf(3, 4))
+        assertTrue(later.isFile)
+
+        val accepted = repository.commitImport(preview)
+        assertEquals("Do not import the file the user saw as unresolved", 1, accepted.createdSongs)
+        assertEquals(2, accepted.skippedUnresolved)
+        assertNull(database.song(pending.stableId).first())
+        assertEquals(listOf(local.stableId, local.stableId),
+            database.songMapsToPlaylist("reviewed-old", 0).map { it.songId })
+
+        // A newly requested preview can legitimately include that very same file.
+        val nextDocument = document.copy(playlists = listOf(
+            TransferPlaylist("reviewed-new", "Explicitly reviewed again", listOf(local, pending, local))))
+        val nextBytes = TransferCodec.encode(TransferFormat.JSON, nextDocument)
+        val newPreview = repository.prepareImport(TransferFormat.JSON, nextBytes)
+        assertEquals(0, newPreview.staged.unresolvedCount)
+        assertEquals(1, repository.commitImport(newPreview).createdSongs)
+        assertEquals(listOf(local.stableId, pending.stableId, local.stableId),
+            database.songMapsToPlaylist("reviewed-new", 0).map { it.songId })
+        val replay = repository.import(TransferFormat.JSON, nextBytes)
+        assertEquals(0, replay.createdSongs)
+        assertEquals(0, replay.addedPlaylistEntries)
+    }
+
+    @Test fun recheckingReviewedPathsCannotTradeARevokedFileForAnUnreviewedOne() = runBlocking {
+        val originalDate = LocalDateTime.of(2026, 9, 1, 12, 0)
+        val sentinel = SongEntity(id = "kept-song", title = "Existing", localPath = null, liked = true, inLibrary = originalDate)
+        database.insert(sentinel)
+        val first = ownedFiles.newFile("temporarily-visible.wav").apply { writeBytes(byteArrayOf(1, 2)) }
+        val replacement = ownedFiles.root.resolve("becomes-visible.wav")
+        val pending = local.copy(stableId = "LSnewlyAvailable", localUri = "/music/becomes-visible.wav", title = "Later")
+        val files = mapOf(local.localUri to first, pending.localUri to replacement)
+        repository = TransferRepository(
+            database,
+            LocalReferenceAccess { reference -> files[reference]?.let { it.isFile && it.length() > 0 } == true },
+            RemoteTrackMetadataResolver { error("Only owned local fixtures in this review") },
+        )
+        val bytes = TransferCodec.encode(TransferFormat.JSON, TransferDocument(listOf(local, pending), emptyList()))
+        val preview = repository.prepareImport(TransferFormat.JSON, bytes)
+        assertEquals(1, preview.staged.unresolvedCount)
+        assertTrue(first.renameTo(ownedFiles.root.resolve("temporarily-away.wav")))
+        replacement.writeBytes(byteArrayOf(3, 4))
+
+        val result = repository.commitImport(preview)
+        assertEquals("Availability recheck must only narrow", 0, result.createdSongs)
+        assertEquals(2, result.skippedUnresolved)
+        assertEquals(1, count("SELECT COUNT(*) FROM song"))
+        assertEquals(sentinel, database.song(sentinel.id).first()?.song)
+    }
+
     @Test fun missingLocalIsSkippedAndExistingFlagsAreNeverDowngraded() = runBlocking {
         repository = TransferRepository(database, LocalReferenceAccess { false })
         val originalDate = LocalDateTime.of(2026, 9, 1, 12, 0)
@@ -68,12 +137,12 @@ class TransferRepositoryTest {
         val result = repository.import(TransferFormat.JSON, TransferCodec.encode(TransferFormat.JSON, incoming))
         assertEquals(0, result.createdSongs)
         assertEquals(2, result.skippedUnresolved)
-        assertEquals(1, result.addedPlaylistEntries)
+        assertEquals(2, result.addedPlaylistEntries)
         assertEquals(true, database.song(remote.stableId).first()?.song?.liked)
         assertEquals(originalDate, database.song(remote.stableId).first()?.song?.inLibrary)
         assertNull(database.song(local.stableId).first())
         val maps = database.songMapsToPlaylist("p2", 0)
-        assertEquals(listOf(remote.stableId), maps.map { it.songId })
+        assertEquals(listOf(remote.stableId, remote.stableId), maps.map { it.songId })
     }
 
     @Test fun malformedImportAndDatabaseFailureLeaveNoPartialWrites() = runBlocking {
@@ -122,7 +191,31 @@ class TransferRepositoryTest {
         assertEquals(0, result.createdPlaylists)
         assertEquals(0, result.addedPlaylistEntries)
         assertEquals(1, count("SELECT COUNT(*) FROM song"))
-        assertEquals(1, count("SELECT COUNT(*) FROM playlist_song_map"))
+        assertEquals(2, count("SELECT COUNT(*) FROM playlist_song_map"))
+    }
+
+    @Test fun importAppendsOnlyMissingOccurrencesWithoutReorderingOrReplacingExistingMetadata() = runBlocking {
+        suspend fun importTracks(tracks: List<TransferTrack>) = repository.import(
+            TransferFormat.JSON,
+            TransferCodec.encode(TransferFormat.JSON,
+                TransferDocument(emptyList(), listOf(TransferPlaylist("existing-order", "Mix", tracks)))),
+        )
+        val unrelated = remote.copy(stableId = "ZyXwVu98765", liked = false)
+        importTracks(listOf(remote, unrelated))
+        val originalSong = database.song(remote.stableId).first()!!.song
+        val changedMetadata = remote.copy(title = "Do not replace", liked = false)
+        val incoming = listOf(changedMetadata, local, changedMetadata)
+        val result = importTracks(incoming)
+        assertEquals(2, result.addedPlaylistEntries)
+        assertEquals(1, result.skippedDuplicateEntries)
+        assertEquals(listOf(remote.stableId, unrelated.stableId, local.stableId, remote.stableId),
+            database.songMapsToPlaylist("existing-order", 0).map { it.songId })
+        assertEquals(originalSong, database.song(remote.stableId).first()!!.song)
+        val replay = importTracks(incoming)
+        assertEquals(0, replay.addedPlaylistEntries)
+        assertEquals(3, replay.skippedDuplicateEntries)
+        assertEquals(3, count("SELECT COUNT(*) FROM song"))
+        assertEquals(4, count("SELECT COUNT(*) FROM playlist_song_map"))
     }
 
     @Test fun bulkImportPreservesCountsAndPositionForHundredAndThousandTracks() = runBlocking {
@@ -178,6 +271,7 @@ class TransferRepositoryTest {
         val result = repository.import(TransferFormat.JSON, exported)
         assertEquals(0, result.createdPlaylists)
         assertEquals(1, result.reusedPlaylists)
+        assertEquals(1, result.unchangedReferencedPlaylists)
         assertEquals(0, result.addedPlaylistEntries)
         assertEquals(online, database.playlistEntities().single { it.id == online.id })
         assertEquals("set-video", database.songMapsToPlaylist(online.id, 0).single().setVideoId)
@@ -216,6 +310,12 @@ class TransferRepositoryTest {
             TransferDocument(emptyList(), listOf(forged))))
         assertEquals(trusted, database.playlistEntities().single { it.id == trusted.id })
         assertTrue(database.songMapsToPlaylist(trusted.id, 0).isEmpty())
+        val protectedReplay = forged.copy(stableId = trusted.id, tracks = listOf(remote, remote))
+        val attempt = repository.import(TransferFormat.JSON, TransferCodec.encode(TransferFormat.JSON,
+            TransferDocument(emptyList(), listOf(protectedReplay))))
+        assertEquals(0, attempt.addedPlaylistEntries)
+        assertEquals(trusted, database.playlistEntities().single { it.id == trusted.id })
+        assertTrue(database.songMapsToPlaylist(trusted.id, 0).isEmpty())
         val imported = database.playlistEntities().single { it.id == forged.stableId }
         assertTrue(imported.isLocal)
         assertNull(imported.browseId)
@@ -245,17 +345,17 @@ class TransferRepositoryTest {
         assertEquals("/music/two.mp3", database.transferLocalSongEntities(listOf("/music/two.mp3")).single().localPath)
     }
 
-    @Test fun equivalentLocalPathsInOneImportCreateOnlyOneSongAndPlaylistEntry() = runBlocking {
+    @Test fun equivalentLocalPathsInOneImportCreateOneSongAndRetainAllOccurrences() = runBlocking {
         repository = TransferRepository(database, LocalReferenceAccess { true })
         val alias = local.copy(stableId = "LSalias", localUri = "/music/./local.mp3")
         val localhostAlias = local.copy(stableId = "LShostAlias", localUri = "file://localhost/music/local.mp3")
         val document = TransferDocument(emptyList(), listOf(TransferPlaylist("aliases", "Aliases", listOf(local, alias, localhostAlias))))
         val result = repository.import(TransferFormat.JSON, TransferCodec.encode(TransferFormat.JSON, document))
         assertEquals(1, result.createdSongs)
-        assertEquals(1, result.addedPlaylistEntries)
-        assertEquals(2, result.skippedDuplicateEntries)
+        assertEquals(3, result.addedPlaylistEntries)
+        assertEquals(0, result.skippedDuplicateEntries)
         assertEquals(1, count("SELECT COUNT(*) FROM song"))
-        assertEquals(listOf(local.stableId), database.songMapsToPlaylist("aliases", 0).map { it.songId })
+        assertEquals(List(3) { local.stableId }, database.songMapsToPlaylist("aliases", 0).map { it.songId })
     }
 
     @Test fun excessivelyNestedJsonDoesNotWriteDatabase() = runBlocking {
@@ -266,6 +366,22 @@ class TransferRepositoryTest {
         assertEquals(0, count("SELECT COUNT(*) FROM playlist"))
     }
 
+    @Test fun sameNameAcrossLocalAndRemoteImportKeepsSeparateArtistScope() = runBlocking {
+        val ownLocal = local.copy(artists = listOf("Own Same Name"))
+        val ownRemote = remote.copy(artists = listOf("Own Same Name"))
+        val document = TransferDocument(listOf(ownRemote, ownLocal), emptyList())
+        val result = repository.import(TransferFormat.JSON, TransferCodec.encode(TransferFormat.JSON, document))
+        assertEquals(2, result.createdSongs)
+        val localCredit = database.song(ownLocal.stableId).first()!!.artists.single()
+        val remoteCredit = database.song(ownRemote.stableId).first()!!.artists.single()
+        assertTrue(localCredit.isLocal)
+        assertFalse(remoteCredit.isLocal)
+        assertNotEquals(localCredit.id, remoteCredit.id)
+        assertEquals(localCredit.name, remoteCredit.name)
+        assertEquals(0, repository.import(TransferFormat.JSON, TransferCodec.encode(TransferFormat.JSON, document)).createdSongs)
+        assertEquals(localCredit.id, database.song(ownLocal.stableId).first()!!.artists.single().id)
+        assertEquals(remoteCredit.id, database.song(ownRemote.stableId).first()!!.artists.single().id)
+    }
     @Test fun sharedArtistsAreLookedUpOncePerImportAndKeepTheirOrder() = runBlocking {
         val lookups = AtomicInteger()
         recreateDatabaseWithQueryCallback { sql ->

@@ -20,6 +20,7 @@ import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionToken
 import com.dd3boh.outertune.App
 import com.google.common.util.concurrent.ListenableFuture
+import java.util.concurrent.CancellationException
 import java.util.concurrent.ExecutionException
 
 class MediaControllerViewModel(application: Application) : AndroidViewModel(application),
@@ -27,8 +28,14 @@ class MediaControllerViewModel(application: Application) : AndroidViewModel(appl
 
     private val context: App
         get() = getApplication()
-    private var controllerLifecycle: LifecycleHost? = null
-    private var controllerFuture: ListenableFuture<MediaBrowser>? = null
+    /** Main-looper ownership: a disconnect/completion belongs only to its own attachment. */
+    private class Attachment(
+        val host: LifecycleHost,
+        val future: ListenableFuture<MediaBrowser>,
+        var browser: MediaBrowser? = null,
+    )
+
+    private var attachment: Attachment? = null
     private val customCommandListenersImpl = LifecycleCallbackListImpl<
                 (MediaController, SessionCommand, Bundle) -> ListenableFuture<SessionResult>>()
     private val connectionListenersImpl =
@@ -39,49 +46,52 @@ class MediaControllerViewModel(application: Application) : AndroidViewModel(appl
         get() = connectionListenersImpl.toBaseInterface()
 
     override fun onStart(owner: LifecycleOwner) {
-        val sessionToken =
-            SessionToken(context, ComponentName(context, MusicService::class.java))
-        val lc = LifecycleHost()
-        controllerLifecycle = lc
-        controllerFuture =
-            MediaBrowser
-                .Builder(context, sessionToken)
-                .setListener(this)
-                .buildAsync()
-                .apply {
-                    addListener(
-                        {
-                            if (isCancelled) return@addListener
-                            val instance = try {
-                                get()
-                            } catch (e: ExecutionException) {
-                                if (e.cause !is SecurityException)
-                                    throw e
-                                if (e.cause!!.message != "Session rejected the connection request.")
-                                    throw e
-                                Log.w(
-                                    "MediaControllerViewMdel", "Session rejected the connection" +
-                                            " request. Maybe controller.release() was called before" +
-                                            " connecting was done?"
-                                )
-                                null
-                            }
-                            if (this == controllerFuture && instance == null) {
-                                controllerFuture = null
-                                controllerLifecycle = null
-                            }
-                            if (this != controllerFuture || instance == null) {
-                                // If there is a race condition that would cause this controller
-                                // to leak, which can happen, just make sure we don't leak.
-                                lc.destroy()
-                                instance?.release()
-                            } else {
-                                lc.lifecycleRegistry.currentState = Lifecycle.State.CREATED
-                                connectionListenersImpl.dispatch { it(instance, lc.lifecycle) }
-                            }
-                        }, ContextCompat.getMainExecutor(context)
-                    )
-                }
+        attachment?.let { retire(it, release = true) }
+        val host = LifecycleHost()
+        val sessionToken = SessionToken(context, ComponentName(context, MusicService::class.java))
+        val future = MediaBrowser.Builder(context, sessionToken)
+            .setListener(this)
+            .buildAsync()
+        val next = Attachment(host, future)
+        attachment = next
+        // Install identity before adding the completion listener; stale completion is already
+        // handled by releaseFuture on retirement and must never publish another UI owner.
+        future.addListener({
+            if (attachment !== next) return@addListener
+            val browser = try {
+                future.get()
+            } catch (_: CancellationException) {
+                retire(next, release = false)
+                return@addListener
+            } catch (_: ExecutionException) {
+                // A failed/rejected connection stays detached, without logging response details.
+                retire(next, release = false)
+                Log.w("MediaControllerOwner", "Controller connection failed or was rejected")
+                return@addListener
+            }
+            if (!browser.isConnected) {
+                retire(next, release = true)
+                return@addListener
+            }
+            next.browser = browser
+            host.lifecycleRegistry.currentState = Lifecycle.State.CREATED
+            if (attachment === next) {
+                connectionListenersImpl.dispatch { it(browser, host.lifecycle) }
+            }
+        }, ContextCompat.getMainExecutor(context))
+    }
+
+    private fun retire(expected: Attachment, release: Boolean) {
+        if (attachment !== expected) return
+        // Clear ownership first so synchronous/reentrant onDisconnected cannot erase a newer
+        // controller. Destroy UI observers while the old service is still available.
+        attachment = null
+        expected.browser = null
+        try {
+            expected.host.destroy()
+        } finally {
+            if (release) MediaController.releaseFuture(expected.future)
+        }
     }
 
     fun addControllerCallback(
@@ -89,11 +99,12 @@ class MediaControllerViewModel(application: Application) : AndroidViewModel(appl
         callback: LifecycleCallbackListImpl.Disposable.(MediaBrowser, Lifecycle) -> Unit
     ) {
         // TODO migrate this to kt flows or LiveData?
-        val instance = get()
+        val current = attachment
+        val instance = current?.browser?.takeIf { it.isConnected }
         var skip = false
-        if (instance != null) {
+        if (instance != null && current != null) {
             val ds = LifecycleCallbackListImpl.DisposableImpl()
-            ds.callback(instance, controllerLifecycle!!.lifecycle)
+            ds.callback(instance, current.host.lifecycle)
             skip = ds.disposed
         }
         if (instance == null || !skip) {
@@ -110,39 +121,32 @@ class MediaControllerViewModel(application: Application) : AndroidViewModel(appl
         }
     }
 
-    fun get(): MediaBrowser? {
-        if (controllerFuture?.isDone == true && controllerFuture?.isCancelled == false) {
-            return controllerFuture!!.get()
-        }
-        return null
-    }
+    fun get(): MediaBrowser? = attachment?.browser?.takeIf { it.isConnected }
 
     override fun onDisconnected(controller: MediaController) {
-        controllerLifecycle?.destroy()
-        controllerLifecycle = null
-        controllerFuture = null
+        val current = attachment ?: return
+        // A callback can precede the posted future listener. Inspect only this completed
+        // future, never an old controller or a pending one.
+        val known = current.browser ?: current.future.takeIf { it.isDone && !it.isCancelled }
+            ?.let { runCatching { it.get() }.getOrNull() }
+        if (known === controller) retire(current, release = false)
     }
 
-    // TODO reconsider whether onStop is a good place, as getting stopped is quite easy and
-    //  predictive back makes it obvious that we are reconnecting
     override fun onStop(owner: LifecycleOwner) {
-        if (controllerFuture?.isDone == true) {
-            if (controllerFuture?.isCancelled == false) {
-                controllerFuture?.get()?.release()
-            } else {
-                throw IllegalStateException("controllerFuture?.isCancelled != false")
-            }
-        } else {
-            controllerFuture?.cancel(true)
-            controllerLifecycle?.destroy()
-            controllerLifecycle = null
-            controllerFuture = null
-        }
+        attachment?.let { retire(it, release = true) }
     }
 
     override fun onDestroy(owner: LifecycleOwner) {
+        attachment?.let { retire(it, release = true) }
         customCommandListenersImpl.release()
         connectionListenersImpl.release()
+    }
+
+    override fun onCleared() {
+        attachment?.let { retire(it, release = true) }
+        customCommandListenersImpl.release()
+        connectionListenersImpl.release()
+        super.onCleared()
     }
 
     override fun onCustomCommand(

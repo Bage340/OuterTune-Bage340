@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -37,7 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -58,6 +57,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -68,7 +68,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -103,13 +102,16 @@ import com.dd3boh.outertune.constants.TopBarInsets
 import com.dd3boh.outertune.db.entities.PlaylistEntity
 import com.dd3boh.outertune.db.entities.Song
 import com.dd3boh.outertune.extensions.toMediaItem
+import com.dd3boh.outertune.models.MediaMetadata
 import com.dd3boh.outertune.models.toMediaMetadata
 import com.dd3boh.outertune.playback.queues.ListQueue
+import com.dd3boh.outertune.playback.verifiedOfflineSelection
 import com.dd3boh.outertune.ui.component.AutoResizeText
 import com.dd3boh.outertune.ui.component.EmptyPlaceholder
 import com.dd3boh.outertune.ui.component.FloatingFooter
 import com.dd3boh.outertune.ui.component.FontSizeRange
 import com.dd3boh.outertune.ui.component.LazyColumnScrollbar
+import com.dd3boh.outertune.ui.component.OfflineQueueGate
 import com.dd3boh.outertune.ui.component.ScrollToTopManager
 import com.dd3boh.outertune.ui.component.SelectHeader
 import com.dd3boh.outertune.ui.component.button.IconButton
@@ -124,6 +126,8 @@ import com.dd3boh.outertune.utils.rememberPreference
 import com.dd3boh.outertune.utils.syncCoroutine
 import com.dd3boh.outertune.viewmodels.AutoPlaylistViewModel
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
@@ -141,7 +145,6 @@ fun AutoPlaylistScreen(
     scrollBehavior: TopAppBarScrollBehavior,
     viewModel: AutoPlaylistViewModel = hiltViewModel(),
 ) {
-    val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val density = LocalDensity.current
     val menuState = LocalMenuState.current
@@ -155,7 +158,15 @@ fun AutoPlaylistScreen(
 
     val isPlaying by playerConnection.isPlaying.collectAsState()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
-    val songs by viewModel.songs.collectAsState()
+    val registeredSongs by viewModel.songs.collectAsState()
+    val offlineDownloads by viewModel.offlineDownloads.collectAsState()
+    val verifiedOffline = viewModel.verifyOfflineDownloads
+    val unavailableLabel = stringResource(R.string.download_management_unavailable)
+    val manageDownloadsLabel = stringResource(R.string.download_management_title)
+    val songs = if (verifiedOffline) offlineDownloads?.ready.orEmpty() else registeredSongs
+    val currentOfflineIds by rememberUpdatedState(remember(songs, verifiedOffline) {
+        if (verifiedOffline) songs.mapTo(hashSetOf()) { it.id } else emptySet()
+    })
 
     // multiselect
     var inSelectMode by rememberSaveable { mutableStateOf(false) }
@@ -194,8 +205,11 @@ fun AutoPlaylistScreen(
     }
 
     LaunchedEffect(query) {
-        snapshotFlow { searchQuery }.debounce { 300L }.collectLatest {
+        if (verifiedOffline) {
+            delay(300L)
             searchQuery = query
+        } else {
+            snapshotFlow { searchQuery }.debounce { 300L }.collectLatest { searchQuery = query }
         }
     }
 
@@ -236,6 +250,40 @@ fun AutoPlaylistScreen(
 
     val snackbarHostState = LocalSnackbarHostState.current
     val lazyListState = rememberLazyListState()
+    var pendingOfflineAction by remember { mutableStateOf<Job?>(null) }
+
+    fun withReadyTracks(
+        visible: List<MediaMetadata>,
+        requiredId: String? = null,
+        action: (List<MediaMetadata>) -> Unit,
+    ) {
+        if (!verifiedOffline) {
+            action(visible)
+            return
+        }
+        pendingOfflineAction?.cancel()
+        pendingOfflineAction = coroutineScope.launch {
+            // Revalidate the exact items in this intent, not new entries that appeared later.
+            val candidates = visible.mapTo(linkedSetOf()) { it.id }.intersect(currentOfflineIds)
+            val readyIds = viewModel.readOfflineIds(candidates).orEmpty().intersect(currentOfflineIds)
+            val playable = verifiedOfflineSelection(visible, readyIds, MediaMetadata::id, requiredId)
+            if (readyIds != candidates || candidates.size != visible.size) viewModel.refreshOfflineDownloads()
+            if (playable.isEmpty()) {
+                val result = snackbarHostState.showSnackbar(
+                    message = unavailableLabel,
+                    actionLabel = manageDownloadsLabel,
+                    withDismissAction = true,
+                )
+                if (result == SnackbarResult.ActionPerformed) navController.navigate("settings/download_manager")
+            } else {
+                action(playable)
+            }
+        }
+    }
+
+    val offlineQueueGate = if (verifiedOffline) OfflineQueueGate { visible, action ->
+        withReadyTracks(visible, action = action)
+    } else null
 
     val playlistLength = remember(songs) {
         songs.fastSumBy { it.song.duration }
@@ -250,6 +298,10 @@ fun AutoPlaylistScreen(
     }
 
     LaunchedEffect(songs) {
+        if (verifiedOffline) {
+            selection.retainAll(songs.mapTo(hashSetOf()) { it.id })
+            return@LaunchedEffect
+        }
         mutableSongs.apply {
             clear()
             addAll(songs)
@@ -291,7 +343,9 @@ fun AutoPlaylistScreen(
                 TextButton(
                     onClick = {
                         showRemoveDownloadDialog = false
-                        downloadUtil.removeDownloads(songs.filterNot { it.song.isLocal }.map { it.id }, cancelOnly = false)
+                        withReadyTracks(songs.filterNot { it.song.isLocal }.map { it.toMediaMetadata() }) { ready ->
+                            downloadUtil.removeDownloads(ready.map { it.id }, cancelOnly = false)
+                        }
                     }
                 ) {
                     Text(text = stringResource(android.R.string.ok))
@@ -311,9 +365,9 @@ fun AutoPlaylistScreen(
             .fillMaxSize()
             .pullToRefresh(
                 state = pullRefreshState,
-                isRefreshing = isSyncingRemoteLikedSongs,
+                isRefreshing = !verifiedOffline && isSyncingRemoteLikedSongs,
                 onRefresh = {
-                    coroutineScope.launch {
+                    if (verifiedOffline) viewModel.refreshOfflineDownloads() else coroutineScope.launch {
                         syncUtils.syncRemoteLikedSongs(true)
                     }
                 }
@@ -400,7 +454,7 @@ fun AutoPlaylistScreen(
 
                             Row {
                                 if (songs.isNotEmpty()) {
-                                    when (downloadState) {
+                                    when (if (verifiedOffline) Download.STATE_COMPLETED else downloadState) {
                                         Download.STATE_COMPLETED -> {
                                             IconButton(
                                                 onClick = {
@@ -443,9 +497,11 @@ fun AutoPlaylistScreen(
 
                                     IconButton(
                                         onClick = {
-                                            playerConnection.enqueueEnd(
-                                                items = songs.map { it.toMediaItem() }
-                                            )
+                                            if (!verifiedOffline) {
+                                                playerConnection.enqueueEnd(items = songs.map { it.toMediaItem() })
+                                            } else withReadyTracks(songs.map { it.toMediaMetadata() }) { ready ->
+                                                playerConnection.enqueueEnd(items = ready.map { it.toMediaItem() })
+                                            }
                                         }
                                     ) {
                                         Icon(
@@ -458,17 +514,32 @@ fun AutoPlaylistScreen(
                         }
                     }
 
+                    if (verifiedOffline && (offlineDownloads?.unavailableCount ?: 0) > 0) {
+                        val unavailable = offlineDownloads?.unavailableCount ?: 0
+                        Text(
+                            text = "$unavailableLabel: $unavailable",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = viewModel::refreshOfflineDownloads) {
+                                Text(stringResource(R.string.retry))
+                            }
+                            TextButton(onClick = { navController.navigate("settings/download_manager") }) {
+                                Text(manageDownloadsLabel)
+                            }
+                        }
+                    }
+
                     if (songs.isNotEmpty()) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Button(
                                 onClick = {
-                                    playerConnection.playQueue(
-                                        ListQueue(
-                                            title = playlist.name,
-                                            items = songs.map { it.toMediaMetadata() },
-                                            playlistId = playlist.browseId
+                                    withReadyTracks(songs.map { it.toMediaMetadata() }) { ready ->
+                                        playerConnection.playQueue(
+                                            ListQueue(title = playlist.name, items = ready, playlistId = playlist.browseId)
                                         )
-                                    )
+                                    }
                                 },
                                 contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
                                 modifier = Modifier.weight(1f)
@@ -484,14 +555,12 @@ fun AutoPlaylistScreen(
 
                             OutlinedButton(
                                 onClick = {
-                                    playerConnection.playQueue(
-                                        ListQueue(
-                                            title = playlist.name,
-                                            items = songs.map { it.toMediaMetadata() },
-                                            startShuffled = true,
-                                            playlistId = playlist.browseId
+                                    withReadyTracks(songs.map { it.toMediaMetadata() }) { ready ->
+                                        playerConnection.playQueue(
+                                            ListQueue(title = playlist.name, items = ready, startShuffled = true,
+                                                playlistId = playlist.browseId)
                                         )
-                                    )
+                                    }
                                 },
                                 contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
                                 modifier = Modifier.weight(1f)
@@ -525,7 +594,11 @@ fun AutoPlaylistScreen(
                         )
                     }
                 }
-            } else {
+            } else if (verifiedOffline && offlineDownloads == null) {
+                item {
+                    EmptyPlaceholder(icon = Icons.Rounded.MusicNote, text = stringResource(R.string.lyrics_sync_discovering))
+                }
+            } else if (!verifiedOffline || offlineDownloads?.unavailableCount == 0) {
                 item {
                     EmptyPlaceholder(
                         icon = Icons.Rounded.MusicNote,
@@ -536,8 +609,9 @@ fun AutoPlaylistScreen(
 
 
             val thumbnailSize = (ListThumbnailSize.value * density.density).roundToInt()
+            val displayedSongs = if (isSearching) filteredSongs else if (verifiedOffline) songs else mutableSongs
             itemsIndexed(
-                items = if (isSearching) filteredSongs else mutableSongs,
+                items = displayedSongs,
                 key = { _, song -> song.id }
             ) { index, song ->
                 SongListItem(
@@ -563,15 +637,15 @@ fun AutoPlaylistScreen(
                     showDownloadIcon = playlistType != PlaylistType.DOWNLOAD,
 
                     thumbnailSize = thumbnailSize,
+                    offlineQueueGate = offlineQueueGate,
                     onPlay = {
-                        playerConnection.playQueue(
-                            ListQueue(
-                                title = playlist.name,
-                                items = (if (isSearching) filteredSongs else mutableSongs).map { it.toMediaMetadata() },
-                                startIndex = index,
-                                playlistId = playlist.browseId
+                        withReadyTracks(displayedSongs.map { it.toMediaMetadata() }, requiredId = song.id) { ready ->
+                            val target = if (verifiedOffline) ready.indexOfFirst { it.id == song.id } else index
+                            if (target >= 0) playerConnection.playQueue(
+                                ListQueue(title = playlist.name, items = ready, startIndex = target,
+                                    playlistId = playlist.browseId)
                             )
-                        )
+                        }
                     },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -622,7 +696,7 @@ fun AutoPlaylistScreen(
                     ) {
                         Icon(
                             Icons.Rounded.Search,
-                            contentDescription = null
+                            contentDescription = if (verifiedOffline) stringResource(R.string.search) else null
                         )
                     }
                 }
@@ -654,7 +728,7 @@ fun AutoPlaylistScreen(
         )
 
         Indicator(
-            isRefreshing = isSyncingRemoteLikedSongs,
+            isRefreshing = !verifiedOffline && isSyncingRemoteLikedSongs,
             state = pullRefreshState,
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -673,14 +747,9 @@ fun AutoPlaylistScreen(
                 },
                 onDeselectAll = { selection.clear() },
                 menuState = menuState,
+                offlineQueueGate = offlineQueueGate,
                 onDismiss = onExitSelectionMode
             )
         }
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
-                .align(Alignment.BottomCenter)
-        )
     }
 }

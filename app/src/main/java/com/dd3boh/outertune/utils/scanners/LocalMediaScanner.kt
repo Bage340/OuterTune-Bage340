@@ -45,7 +45,6 @@ import com.dd3boh.outertune.models.MediaMetadata
 import com.dd3boh.outertune.models.SongTempData
 import com.dd3boh.outertune.models.toMediaMetadata
 import com.dd3boh.outertune.ui.utils.ARTIST_SEPARATORS
-import com.dd3boh.outertune.utils.closestMatch
 import com.dd3boh.outertune.utils.dataStore
 import com.dd3boh.outertune.utils.lmScannerCoroutine
 import com.dd3boh.outertune.utils.reportException
@@ -110,6 +109,41 @@ class LocalMediaScanner(context: Context, scannerImpl: ScannerImpl) {
         )
     }
 
+    /** Parsed local tag IDs are ephemeral. Keep an established same-name local mapping on
+     * refresh; otherwise use a deterministic exact scoped match, never a substring or remote ID.
+     * All callers are inside the existing scanner transaction. No historic rows are merged.
+     */
+    private fun MusicDatabase.resolveLocalScanArtists(
+        parsed: List<ArtistEntity>, previous: List<ArtistEntity> = emptyList(),
+    ): List<ArtistEntity> {
+        val retained = HashSet<String>()
+        return parsed.mapNotNull { tag ->
+            val name = tag.name.trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            val prior = previous.firstOrNull {
+                it.isLocal && it.id !in retained && it.name.equals(name, ignoreCase = true)
+            }
+            val existing = prior ?: artistByScopedName(name, isLocal = true)
+            val resolved = existing ?: run {
+                var id = tag.id
+                var inserted: ArtistEntity? = null
+                for (attempt in 0 until 16) {
+                    val candidate = tag.copy(id = id, name = name, isLocal = true)
+                    if (artistById(id) == null) {
+                        insert(candidate)
+                        // Room persists the timestamp at millisecond precision. Verify identity,
+                        // not the parser's pre-conversion nanosecond value.
+                        inserted = artistById(id)?.takeIf { it.isLocal && it.name == name }
+                        if (inserted != null) break
+                    }
+                    id = ArtistEntity.generateArtistId()
+                }
+                inserted ?: throw ScannerAbortException("Could not allocate a local artist identity")
+            }
+            retained.add(resolved.id)
+            resolved
+        }.distinctBy { it.id }
+    }
+
     suspend fun advancedScan(
         uri: Uri,
     ): SongTempData {
@@ -159,7 +193,7 @@ class LocalMediaScanner(context: Context, scannerImpl: ScannerImpl) {
         excludedScanPaths: String,
     ): List<Uri> {
         if (!shouldScanLocalFiles(usesMediaStore = false, configuredScanPaths = scanPaths)) {
-            throw ScannerAbortException("Select at least one folder before scanning with TagLib")
+            throw ScannerAbortException(TAGLIB_SCAN_ROOT_REQUIRED)
         }
         val songs = ArrayList<Uri>()
         Log.i(TAG, "------------ SCAN: Starting Full Scanner ------------")
@@ -184,6 +218,25 @@ class LocalMediaScanner(context: Context, scannerImpl: ScannerImpl) {
         }
         Log.i(TAG, "------------ SCAN: Finished Full Scanner ------------")
         return songs.toList()
+    }
+
+    /**
+     * Only a covered, readable parent can establish that a previous path has gone.
+     * Raw discovery positives also include known paths omitted from the metadata delta.
+     */
+    private fun observeExistingPath(
+        path: String,
+        discoveredPaths: Set<String>,
+        checkMissing: Boolean,
+        allowUnscopedPaths: Boolean = false,
+    ): ScanFilePresence {
+        if (path in discoveredPaths) return ScanFilePresence.PRESENT
+        val covered = if (scanRootPaths.isEmpty()) allowUnscopedPaths else
+            scanRootPaths.any { isWithinScanDirectory(path, it) }
+        if (!covered || excludedRootPaths.any { isWithinScanDirectory(path, it) }) {
+            return ScanFilePresence.UNKNOWN
+        }
+        return observeScanFile(path, checkMissing = checkMissing)
     }
 
     /**
@@ -219,6 +272,8 @@ class LocalMediaScanner(context: Context, scannerImpl: ScannerImpl) {
                 strictFilePaths = strictFilePaths,
                 refreshExisting = refreshExisting,
                 noDisable = noDisable,
+                allowScopedRelocation = scanRootPaths.isNotEmpty(),
+                allowUnscopedPaths = true,
             )
             requireScanCoverage()
         }
@@ -232,6 +287,10 @@ class LocalMediaScanner(context: Context, scannerImpl: ScannerImpl) {
         strictFilePaths: Boolean,
         refreshExisting: Boolean = false,
         noDisable: Boolean = false,
+        retainMetadataForPaths: Set<String> = emptySet(),
+        discoveredPaths: Set<String> = newSongs.asSequence().mapNotNull { it.song.song.localPath }.toSet(),
+        allowScopedRelocation: Boolean = false,
+        allowUnscopedPaths: Boolean = false,
     ) {
         if (scannerState.value > 0) {
             Log.i(TAG, "------------ SYNC: Scanner in use. Aborting Local Library Sync ------------")
@@ -241,107 +300,106 @@ class LocalMediaScanner(context: Context, scannerImpl: ScannerImpl) {
         scannerState.value = 3
         scannerProgressCurrent.value = 0
         scannerProgressProbe.value = 0
-        // deduplicate
-        val finalSongs = ArrayList<SongTempData>()
-        if (strictFilePaths) {
-            finalSongs.addAll(newSongs)
-        } else {
-            newSongs.forEach { song ->
-                if (finalSongs.none { s -> compareSong(song.song, s.song, matchStrength, strictFileNames) }) {
-                    finalSongs.add(song)
-                }
-            }
-        }
-        Log.d(TAG, "Entries to process: ${newSongs.size}. After dedup: ${finalSongs.size}")
-        scannerProgressTotal.value = finalSongs.size
-        val mod = if (newSongs.size < 200) {
-            30
-        } else if (newSongs.size < 800) {
-            70
-        } else {
-            140
-        }
-
-        val allLocalSongs = database.allLocalDbSongs()
-        val localSongsByPath = allLocalSongs.groupBy { it.song.localPath }
-        // sync
-        var runs = 0
-        finalSongs.forEach { song ->
-            currentCoroutineContext().ensureActive()
-            Log.v(TAG, "s --> ${song.song.song.title}, ${song.song.song.localPath}")
-            runs++
-            if (SCANNER_DEBUG && runs % mod == 0) {
-                Log.d(TAG, "------------ SYNC: Local Library Sync: $runs/${finalSongs.size} processed ------------")
-            }
-            if (runs % mod == 0) {
-                scannerProgressCurrent.value = runs
-            }
-
+        val scanContext = currentCoroutineContext()
+        fun requireActiveWrite() {
+            scanContext.ensureActive()
             if (scannerRequestCancel) {
-                if (SCANNER_DEBUG)
-                    Log.i(TAG, "WARNING: Requested to cancel Local Library Sync. Aborting.")
                 throw ScannerAbortException("Scanner canceled during Local Library Sync")
             }
+        }
 
-            // check if this song is known to the library
-            val songMatch = localSongsByPath[song.song.song.localPath]
-                ?: if (strictFilePaths) emptyList() else allLocalSongs.filter {
-                    compareSong(it, song.song, matchStrength, strictFileNames, strictFilePaths)
-                }
+        val writes = planScanIdentityWrites(
+            discoveries = newSongs,
+            existing = database.allLocalDbSongs(),
+            discoveryPath = { it.song.song.localPath },
+            existingPath = { it.song.localPath },
+            discoveryTitle = { it.song.title },
+            existingTitle = { it.title },
+            matchesStoredMetadata = { discovery, stored ->
+                compareSong(stored, discovery.song, matchStrength, strictFileNames)
+            },
+            matchesOtherDiscovery = { discovery, other ->
+                compareSong(discovery.song, other.song, matchStrength, strictFileNames)
+            },
+            strictFilePaths = strictFilePaths,
+            allowRelocation = allowScopedRelocation,
+            observePath = { path ->
+                observeExistingPath(path, discoveredPaths, allowScopedRelocation, allowUnscopedPaths)
+            },
+            checkpoint = ::requireActiveWrite,
+        )
+        scannerProgressTotal.value = writes.size
+        Log.d(TAG, "Paths to reconcile: ${newSongs.size}. Planned writes: ${writes.size}")
+        val progressStep = when {
+            writes.size < 200 -> 30
+            writes.size < 800 -> 70
+            else -> 140
+        }
 
-            if (SCANNER_DEBUG) {
-                Log.v(TAG, "Found songs that match: ${songMatch.size}")
-                if (songMatch.isNotEmpty()) {
-                    Log.v(TAG, "FIRST Found songs ${songMatch.first().song.title}")
+        var processed = 0
+        writes.forEach { write ->
+            requireActiveWrite()
+            val song = write.discovery
+            if (++processed % progressStep == 0) scannerProgressCurrent.value = processed
+
+            // Recheck both ends for a relocation because storage can change after discovery.
+            val matched = if (!write.relocates) write.existing else {
+                val destination = checkNotNull(song.song.song.localPath)
+                if (observeScanFile(destination, checkMissing = false) != ScanFilePresence.PRESENT) return@forEach
+                val source = checkNotNull(write.existing?.song?.localPath)
+                when (observeExistingPath(source, discoveredPaths, checkMissing = true)) {
+                    ScanFilePresence.PRESENT -> return@forEach // Loose duplicate, still no path change.
+                    ScanFilePresence.UNKNOWN -> null // Preserve the saved path/ID; this is a separate row.
+                    ScanFilePresence.MISSING -> write.existing
                 }
             }
 
-
-            if (songMatch.isNotEmpty()) { // known song, update the song info in the database
+            if (matched != null) {
                 if (SCANNER_DEBUG)
                     Log.v(TAG, "Found in database, updating song: ${song.song.title} rescan = $refreshExisting")
 
-                val oldSong = songMatch.first().song
+                val oldSong = matched.song
                 val scanned = song.song.song
+                val preserveMetadata = scanned.localPath?.let(retainMetadataForPaths::contains) == true
+                val refreshMetadata = refreshExisting && !preserveMetadata
                 val songToUpdate = oldSong.copy(
-                    title = if (refreshExisting) scanned.title else oldSong.title,
-                    duration = if (refreshExisting) scanned.duration else oldSong.duration,
-                    thumbnailUrl = if (refreshExisting) scanned.thumbnailUrl else oldSong.thumbnailUrl,
+                    title = if (refreshMetadata) scanned.title else oldSong.title,
+                    duration = if (refreshMetadata) scanned.duration else oldSong.duration,
+                    thumbnailUrl = if (refreshMetadata) scanned.thumbnailUrl else oldSong.thumbnailUrl,
                     inLibrary = oldSong.inLibrary ?: scanned.inLibrary,
                     localPath = scanned.localPath,
-                    trackNumber = if (refreshExisting) scanned.trackNumber else oldSong.trackNumber,
-                    discNumber = if (refreshExisting) scanned.discNumber else oldSong.discNumber,
-                    albumId = if (refreshExisting) scanned.albumId else oldSong.albumId,
-                    albumName = if (refreshExisting) scanned.albumName else oldSong.albumName,
-                    year = if (refreshExisting) scanned.year else oldSong.year,
-                    date = if (refreshExisting) scanned.date else oldSong.date,
-                    dateModified = if (refreshExisting) scanned.dateModified else oldSong.dateModified,
+                    trackNumber = if (refreshMetadata) scanned.trackNumber else oldSong.trackNumber,
+                    discNumber = if (refreshMetadata) scanned.discNumber else oldSong.discNumber,
+                    albumId = if (refreshMetadata) scanned.albumId else oldSong.albumId,
+                    albumName = if (refreshMetadata) scanned.albumName else oldSong.albumName,
+                    year = if (refreshMetadata) scanned.year else oldSong.year,
+                    date = if (refreshMetadata) scanned.date else oldSong.date,
+                    dateModified = if (refreshMetadata) scanned.dateModified else oldSong.dateModified,
                 )
 
                 // don't run if we will update these values in rescan anyways
                 // always ensure inLibrary and local path values are valid
-                if (!refreshExisting && (oldSong.inLibrary == null || oldSong.localPath == null)) {
+                if (!refreshMetadata && (oldSong.inLibrary == null || oldSong.localPath == null)) {
                     with(database) {
                         update(songToUpdate)
 
                         // update format
-                        if (song.format != null) {
+                        if (!preserveMetadata && song.format != null) {
                             upsert(song.format.copy(id = songToUpdate.id))
                         }
                     }
                 }
 
 
-                if (!refreshExisting) {
+                if (!refreshMetadata) {
                     if (oldSong.localPath != songToUpdate.localPath && oldSong.inLibrary != null) {
-                        // always update the path and library path they change
+                        // An admitted relocation only changes the path of the existing row.
                         database.updateLocalSongPath(songToUpdate.id, songToUpdate.inLibrary, songToUpdate.localPath)
                     }
                     return@forEach
                 }
                 // below is only for when rescan is enabled
 
-                val artistsToDo = ArrayList<Pair<ArtistEntity?, ArtistEntity>>()
                 val genreToDo = ArrayList<Pair<GenreEntity?, GenreEntity>>()
                 var albumToDo: Pair<AlbumEntity?, AlbumEntity>? = null
 
@@ -350,11 +408,7 @@ class LocalMediaScanner(context: Context, scannerImpl: ScannerImpl) {
                     val previousAlbumMaps = songAlbumMaps(oldSong.id)
                     val previousAlbum = oldSong.albumId?.let(::albumById)
                     // get any existing matches
-                    song.song.artists.forEachIndexed { index, it ->
-                        val dbQuery = localArtistsByNameFuzzy(it.name).sortedBy { item -> item.name.length }
-                        val dbArtist = closestMatch(it.name, dbQuery)
-                        artistsToDo.add(Pair(dbArtist, it))
-                    }
+                    val artistsToDo = resolveLocalScanArtists(song.song.artists, matched.artists)
                     song.song.genre?.forEachIndexed { index, it ->
                         val dbGenre = localGenreByNameFuzzy(it.title).firstOrNull()
                         genreToDo.add(Pair(dbGenre, it))
@@ -385,15 +439,8 @@ class LocalMediaScanner(context: Context, scannerImpl: ScannerImpl) {
                     unlinkSongAlbums(songToUpdate.id)
                     unlinkSongGenres(songToUpdate.id)
 
-                    artistsToDo.forEachIndexed { index, item ->
-                        if (item.first == null) {
-                            // artist does not exist in db, add it then link it
-                            insert(item.second)
-                            insert(SongArtistMap(songToUpdate.id, item.second.id, index))
-                        } else {
-                            // artist does  exist in db, link to it
-                            insert(SongArtistMap(songToUpdate.id, item.first!!.id, index))
-                        }
+                    artistsToDo.forEachIndexed { index, artist ->
+                        insert(SongArtistMap(songToUpdate.id, artist.id, index))
                     }
 
                     genreToDo.forEachIndexed { index, item ->
@@ -422,7 +469,11 @@ class LocalMediaScanner(context: Context, scannerImpl: ScannerImpl) {
                     Log.v(TAG, "NOT found in database, adding song: ${song.song.title}")
 
                 with(database) {
-                    insert(song.song.toMediaMetadata())
+                    val metadata = song.song.toMediaMetadata()
+                    val artists = resolveLocalScanArtists(song.song.artists).map {
+                        MediaMetadata.Artist(it.id, it.name, isLocal = true)
+                    }
+                    insert(metadata.copy(artists = artists))
                     song.format?.let {
                         upsert(it.copy(id = song.song.id))
                     }
@@ -434,7 +485,7 @@ class LocalMediaScanner(context: Context, scannerImpl: ScannerImpl) {
         // do not delete songs from database automatically, we just disable them
         if (!noDisable) {
             finalize(database)
-            disableSongs(finalSongs.map { it.song }, database)
+            disableSongsByPath(discoveredPaths, database, allowUnscopedPaths = allowUnscopedPaths)
         }
         currentCoroutineContext().ensureActive()
         scannerState.value = 0
@@ -470,10 +521,9 @@ class LocalMediaScanner(context: Context, scannerImpl: ScannerImpl) {
         scannerProgressProbe.value = 0
 
         Log.d(TAG, "Scanning for files...")
-        // get list of all songs in db, then get songs unknown to the database
-        // TODO: duplicate songs with different paths will cycle through paths, causing it to be synced instead of ignored...
+        // Keep observed known paths even though only new/disabled paths need metadata.
         val allSongs = database.allLocalSongs().fastMapNotNull { it.song.localPath }.toSet()
-        val converted = newSongs.map { uri ->
+        val converted = newSongs.mapTo(LinkedHashSet()) { uri ->
             fileFromUri(context, uri)?.absolutePath
                 ?: throw ScannerAbortException("Could not access scanned file: $uri")
         }
@@ -482,7 +532,7 @@ class LocalMediaScanner(context: Context, scannerImpl: ScannerImpl) {
             existingLocalSongCount = allSongs.size,
             source = "TagLib scan",
         )
-        val delta = converted.minus(allSongs)
+        val delta = converted.filterNot(allSongs::contains)
         Log.d(TAG, "Songs found: ${delta.size}")
         val mod = if (newSongs.size < 20) {
             2
@@ -577,6 +627,9 @@ class LocalMediaScanner(context: Context, scannerImpl: ScannerImpl) {
                     strictFileNames,
                     strictFilePaths,
                     noDisable = true,
+                    discoveredPaths = converted,
+                    allowScopedRelocation = scanRootPaths.isNotEmpty(),
+                    allowUnscopedPaths = true,
                 )
                 scannerState.value = 2
             } else {
@@ -586,7 +639,7 @@ class LocalMediaScanner(context: Context, scannerImpl: ScannerImpl) {
             scannerProgressCurrent.value = scannerProgressProbe.value
             // we handle disabling songs here instead
             scannerState.value = 3
-            disableSongsByPath(converted, database)
+            disableSongsByPath(converted, database, allowUnscopedPaths = true)
             finalize(database)
             currentCoroutineContext().ensureActive()
             requireScanCoverage()
@@ -719,7 +772,7 @@ class LocalMediaScanner(context: Context, scannerImpl: ScannerImpl) {
      * (only paths are necessary), thus you may use the output of refreshLocal().toList()
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    suspend fun fullMediaStoreSync(
+    internal suspend fun fullMediaStoreSync(
         database: MusicDatabase,
         scanPaths: List<Uri>,
         excludedScanPaths: List<Uri>,
@@ -727,7 +780,7 @@ class LocalMediaScanner(context: Context, scannerImpl: ScannerImpl) {
         strictFileNames: Boolean,
         strictFilePaths: Boolean,
         refreshExisting: Boolean,
-    ) {
+    ): MediaStoreScanSummary {
         Log.i(
             TAG,
             "------------ SYNC: Starting MediaStore FULL Library Sync, refreshExisting = $refreshExisting ------------"
@@ -762,7 +815,7 @@ class LocalMediaScanner(context: Context, scannerImpl: ScannerImpl) {
         }
 
         val mediaStoreSongs = ArrayList<SongTempData>()
-
+        val retainMetadataForPaths = mutableSetOf<String>()
 
         val contentResolver: ContentResolver = context.contentResolver
         setScanCoverage(scanPaths, excludedScanPaths)
@@ -793,6 +846,8 @@ class LocalMediaScanner(context: Context, scannerImpl: ScannerImpl) {
                 "MediaStore audio query"
             )
         } catch (e: ScannerAbortException) {
+            throw e
+        } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             throw ScannerAbortException("Unable to query MediaStore audio", e)
@@ -831,15 +886,17 @@ class LocalMediaScanner(context: Context, scannerImpl: ScannerImpl) {
                 currentCoroutineContext().ensureActive()
                 if (scannerRequestCancel) throw ScannerAbortException("Scanner canceled during MediaStore discovery")
                 val id = SongEntity.generateSongId()
-                val name = cursor.getString(nameColumn) // file name
-                var title = cursor.getString(titleColumn) // song title
+                val name = cursor.getString(nameColumn)
+                val taggedTitle = cursor.getString(titleColumn)
                 val duration = cursor.getInt(durationColumn) / 1000
                 val artist = cursor.getString(artistColumn)
                 val album = cursor.getString(albumColumn)
                 val rawYear = cursor.getString(yearColumn)
                 val rawDateModified = cursor.getString(dateModifiedColumn)
-                val path = cursor.getString(pathColumn)
-                val mime = cursor.getString(mimeColumn)
+                // A row without an identifiable path cannot prove that reconciliation is complete.
+                val path = cursor.getString(pathColumn)?.takeIf { it.isNotBlank() }
+                    ?: throw ScannerAbortException("MediaStore returned an audio row without a path")
+                val mime = cursor.getString(mimeColumn)?.takeIf { it.isNotBlank() }
                 val size = cursor.getLong(sizeColumn)
                 if (excludedScanRootPaths.any { excludedPath ->
                         isWithinScanDirectory(path, excludedPath)
@@ -864,8 +921,12 @@ class LocalMediaScanner(context: Context, scannerImpl: ScannerImpl) {
                 if (SCANNER_DEBUG)
                     Log.d(TAG, "ID: $id, Name: $name, ARTIST: $artist, PATH: $path")
 
-                if (title.isBlank()) { // songs with no title tag
-                    title = name.substringBeforeLast('.')
+                val fileName = name?.takeIf { it.isNotBlank() } ?: File(path).name
+                val title = taggedTitle?.takeIf { it.isNotBlank() }
+                    ?: fileName.substringBeforeLast('.').ifBlank { fileName }
+                if (refreshExisting && (taggedTitle.isNullOrBlank() || artist.isNullOrBlank() || mime == null)) {
+                    // Incomplete provider metadata must not replace known tags or relationships.
+                    retainMetadataForPaths.add(path)
                 }
 
                 val year = rawYear?.toIntOrNull()
@@ -883,7 +944,7 @@ class LocalMediaScanner(context: Context, scannerImpl: ScannerImpl) {
                 val genresList = ArrayList<GenreEntity>()
 
 
-                artist.split(ARTIST_SEPARATORS).forEach { artistVal ->
+                artist?.split(ARTIST_SEPARATORS)?.filter { it.isNotBlank() }?.forEach { artistVal ->
                     artistList.add(ArtistEntity(ArtistEntity.generateArtistId(), artistVal, isLocal = true))
                 }
 
@@ -923,30 +984,47 @@ class LocalMediaScanner(context: Context, scannerImpl: ScannerImpl) {
                             album = albumEntity,
                             genre = genresList
                         ),
-                        FormatEntity(
-                            id = id,
-                            itag = -1,
-                            mimeType = mime,
-                            codecs = mime.substringAfter('/'),
-                            bitrate = bitrate ?: -1,
-                            sampleRate = null,
-                            bitsPerSample = bitsPerSample,
-                            contentLength = size,
-                            loudnessDb = null,
-                        )
+                        mime?.let {
+                            FormatEntity(
+                                id = id,
+                                itag = -1,
+                                mimeType = it,
+                                codecs = it.substringAfter('/'),
+                                bitrate = bitrate ?: -1,
+                                sampleRate = null,
+                                bitsPerSample = bitsPerSample,
+                                contentLength = size,
+                                loudnessDb = null,
+                            )
+                        }
                     )
                 )
             }
             }
         } catch (e: ScannerAbortException) {
             throw e
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             throw ScannerAbortException("Unable to read MediaStore audio", e)
         }
 
-        // TODO: duplicate songs with different paths will cycle through paths, causing it to be synced instead of ignored...
         val existingLocalSongs = database.allLocalSongs()
+        if (mayFinishEmptyMediaStoreScope(
+                mediaStoreSongs.size, scanRootPaths, excludedScanRootPaths,
+                existingLocalSongs.asSequence().map { it.song.localPath },
+            )
+        ) {
+            currentCoroutineContext().ensureActive()
+            requireScanCoverage()
+            scannerProgressCurrent.value = 0
+            scannerProgressTotal.value = 0
+            scannerState.value = 0
+            Log.i(TAG, "Selected MediaStore scope has no indexed songs; no library changes")
+            return MediaStoreScanSummary(indexedEntries = 0, newLibraryRows = 0)
+        }
         requireSafeReconciliation(mediaStoreSongs.size, existingLocalSongs.size, "MediaStore")
+        val discoveredPaths = mediaStoreSongs.asSequence().mapNotNull { it.song.song.localPath }.toSet()
         val finalSongs = if (!refreshExisting) {
             val allSongs = existingLocalSongs.fastMapNotNull { it.song.localPath }.toSet()
             ArrayList(mediaStoreSongs.filterNot { it.song.song.localPath in allSongs })
@@ -955,7 +1033,7 @@ class LocalMediaScanner(context: Context, scannerImpl: ScannerImpl) {
         }
 
         scannerProgressCurrent.value = finalSongs.size
-        database.withScannerTransaction {
+        val summary = database.withMediaStoreScanSummary(mediaStoreSongs.size) {
             requireScanCoverage()
             if (finalSongs.isNotEmpty()) {
                 /**
@@ -970,6 +1048,10 @@ class LocalMediaScanner(context: Context, scannerImpl: ScannerImpl) {
                     strictFilePaths,
                     refreshExisting = refreshExisting,
                     noDisable = true,
+                    retainMetadataForPaths = retainMetadataForPaths,
+                    // Indexed positives include unchanged paths omitted from the metadata delta.
+                    // An absent index row never authorizes relocation.
+                    discoveredPaths = discoveredPaths,
                 )
 
             } else {
@@ -979,7 +1061,7 @@ class LocalMediaScanner(context: Context, scannerImpl: ScannerImpl) {
             scannerState.value = 3
             // An unrestricted index query cannot prove that every stored volume is available.
             if (scanPaths.isNotEmpty()) {
-                disableSongsByPath(mediaStoreSongs.mapNotNull { it.song.song.localPath }, database)
+                disableSongsByPath(discoveredPaths, database)
             }
             finalize(database)
             currentCoroutineContext().ensureActive()
@@ -990,39 +1072,32 @@ class LocalMediaScanner(context: Context, scannerImpl: ScannerImpl) {
 
         scannerState.value = 0
         Log.i(TAG, "------------ SYNC: Finished MediaStore FULL Library Sync ------------")
+        return summary
     }
 
-    private suspend fun disableSongsByPath(newSongs: List<String>, database: MusicDatabase) {
-        Log.i(TAG, "Start finalize (disableSongsByPath) job. Number of valid songs: ${newSongs.size}")
-        // get list of all local songs in db
-        val allSongs = database.allLocalSongs()
-        val validPaths = newSongs.toHashSet()
-
-        // disable if not in directory anymore
-        for (song in allSongs) {
-            currentCoroutineContext().ensureActive()
+    private suspend fun disableSongsByPath(
+        discoveredPaths: Set<String>,
+        database: MusicDatabase,
+        allowUnscopedPaths: Boolean = false,
+    ) {
+        Log.i(TAG, "Disabling proved missing local paths; observed: ${discoveredPaths.size}")
+        val scanContext = currentCoroutineContext()
+        for (song in database.allLocalSongs()) {
+            scanContext.ensureActive()
             if (scannerRequestCancel) {
                 throw ScannerAbortException("Scanner canceled while disabling missing local songs")
             }
             val path = song.song.localPath ?: continue
-            val covered = (scanRootPaths.isEmpty() || scanRootPaths.any { isWithinScanDirectory(path, it) }) &&
-                excludedRootPaths.none { isWithinScanDirectory(path, it) }
-            if (covered && path !in validPaths && !File(path).exists()) {
-                if (SCANNER_DEBUG)
-                    Log.v(TAG, "Disabling song ${song.song.localPath}")
+            if (observeExistingPath(path, discoveredPaths, checkMissing = true, allowUnscopedPaths = allowUnscopedPaths) ==
+                ScanFilePresence.MISSING
+            ) {
+                if (SCANNER_DEBUG) Log.v(TAG, "Disabling song $path")
                 database.disableLocalSong(song.song.id)
             }
         }
-        Log.i(TAG, "Finished (disableSongsByPath) job")
     }
 
-    private suspend fun disableSongs(newSongs: List<Song>, database: MusicDatabase) {
-        disableSongsByPath(newSongs.mapNotNull { it.song.localPath }, database)
-    }
-
-    /**
-     * Remove inaccessible, and duplicate songs from the library
-     */
+    /** Reconcile local artist references without merging or deleting stored song IDs. */
     private suspend fun finalize(database: MusicDatabase) {
         Log.i(TAG, "Start finalize (database cleanup job)")
 
@@ -1171,7 +1246,7 @@ class LocalMediaScanner(context: Context, scannerImpl: ScannerImpl) {
          */
         fun getScanFiles(scanPaths: List<Uri>, excludedScanPaths: List<Uri>, context: Context): List<Uri> {
             if (scanPaths.isEmpty()) {
-                throw ScannerAbortException("Select at least one folder before scanning with TagLib")
+                throw ScannerAbortException(TAGLIB_SCAN_ROOT_REQUIRED)
             }
             val scanRootPaths = scanPaths.map { scanPath ->
                 absoluteFilePathFromUri(context, scanPath)
@@ -1234,16 +1309,19 @@ class LocalMediaScanner(context: Context, scannerImpl: ScannerImpl) {
             result: ArrayList<DocumentFile>,
             scanHidden: Boolean = false,
             failFast: Boolean = false,
-            validator: ((DocumentFile) -> Boolean)? = null
+            checkActive: (() -> Unit)? = null,
+            validator: ((DocumentFile) -> Boolean)? = null,
         ): DocumentFile? {
+            checkActive?.invoke()
             if (scannerRequestCancel) throw ScannerAbortException("Scanner canceled during file discovery")
             val files = dir.listFilesForScan(failFast)
             for (file in files) {
+                checkActive?.invoke()
                 if (scannerRequestCancel) throw ScannerAbortException("Scanner canceled during file discovery")
                 if (!scanHidden && file.name?.startsWith(".") == true) continue
                 if (file.isDirectory && (scanHidden || !file.listFilesForScan(failFast).any { it.name == ".nomedia" })) {
                     // look into subdirs
-                    scanDfRecursive(file, result, scanHidden, failFast, validator)
+                    scanDfRecursive(file, result, scanHidden, failFast, checkActive, validator)
                 } else {
                     // add if file matches
                     if (validator == null || validator(file)) {

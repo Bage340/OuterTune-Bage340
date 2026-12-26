@@ -5,6 +5,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -12,6 +13,7 @@ import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
 import androidx.compose.material.icons.rounded.IndeterminateCheckBox
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,6 +30,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.TextUnitType
@@ -49,9 +54,9 @@ import com.dd3boh.outertune.ui.component.items.PlaylistListItem
 import com.dd3boh.outertune.utils.rememberEnumPreference
 import com.dd3boh.outertune.utils.rememberPreference
 import com.dd3boh.outertune.utils.reportException
-import com.zionhuang.innertube.YouTube
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -97,29 +102,15 @@ fun AddToPlaylistDialog(
         mutableStateOf(emptyList<String>())
     }
     var isAdding by remember { mutableStateOf(false) }
+    var additionJob by remember { mutableStateOf<Job?>(null) }
+    var additionProgress by remember { mutableStateOf<PlaylistAdditionProgress?>(null) }
+    var isCancelling by remember { mutableStateOf(false) }
 
     suspend fun addConfirmed(playlist: Playlist, ids: List<String>, skip: Set<String> = emptySet()) {
         withContext(Dispatchers.IO) {
-            addConfirmedPlaylistSongs(ids, skip,
-                remoteAdd = { effectiveIds ->
-                    if (!playlist.playlist.isLocal) {
-                        val remoteIds = effectiveIds.filter { id ->
-                            val song = checkNotNull(database.song(id).first())
-                            !song.song.isLocal
-                        }
-                        if (remoteIds.isNotEmpty()) {
-                            val browseId = checkNotNull(playlist.playlist.browseId)
-                            remoteIds.forEach { YouTube.addToPlaylist(browseId, it).getOrThrow() }
-                        }
-                    }
-                },
-                localAdd = { effectiveIds ->
-                    database.withTransferTransaction {
-                        val currentPlaylist = checkNotNull(database.playlist(playlist.id).first())
-                        addSongToPlaylist(currentPlaylist, effectiveIds)
-                    }
-                },
-            )
+            database.addConfirmedPlaylistSongs(playlist.playlist, ids, skip, onProgress = { progress ->
+                withContext(Dispatchers.Main) { additionProgress = progress }
+            })
         }
         onDismiss()
     }
@@ -127,17 +118,37 @@ fun AddToPlaylistDialog(
     fun launchAddition(action: suspend () -> Unit) {
         if (isAdding) return
         isAdding = true
-        coroutineScope.launch {
+        additionProgress = null
+        isCancelling = false
+        additionJob = coroutineScope.launch {
             try {
                 action()
             } catch (cancelled: CancellationException) {
+                showDuplicateDialog = false
+                if (cancelled.suppressed.isNotEmpty()) {
+                    Toast.makeText(context, R.string.playlist_add_reconciliation_failed, Toast.LENGTH_LONG).show()
+                }
                 throw cancelled
             } catch (error: Exception) {
+                showDuplicateDialog = false
                 reportException(error)
-                Toast.makeText(context, R.string.error_unknown, Toast.LENGTH_LONG).show()
+                val message = when (error) {
+                    is PlaylistAdditionTargetBusyException -> R.string.playlist_add_busy
+                    is PlaylistAdditionReconciliationException -> R.string.playlist_add_reconciliation_failed
+                    else -> R.string.playlist_add_failed
+                }
+                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
             } finally {
                 isAdding = false
+                additionJob = null
             }
+        }
+    }
+
+    fun cancelAddition() {
+        if (!isCancelling) {
+            isCancelling = true
+            additionJob?.cancel()
         }
     }
 
@@ -156,12 +167,43 @@ fun AddToPlaylistDialog(
     LaunchedEffect(playlists) {
         coroutineScope.launch(Dispatchers.IO) {
             songIds?.let { s ->
-                playlistIdsSongParticipation = database.playlistIdBySongs(s).first()
+                playlistIdsSongParticipation = s.distinct().chunked(500)
+                    .flatMap { database.playlistIdBySongs(it).first() }.distinct()
             }
         }
     }
 
-    ListDialog(
+    if (isAdding) {
+        DefaultDialog(
+            title = { Text(stringResource(R.string.add_to_playlist)) },
+            onDismiss = ::cancelAddition,
+            buttons = {
+                TextButton(enabled = !isCancelling, onClick = ::cancelAddition) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            },
+        ) {
+            val progress = additionProgress
+            Column {
+                Text(
+                    text = when {
+                        progress == null -> stringResource(R.string.playlist_add_preparing)
+                        progress.reconciling -> stringResource(R.string.playlist_add_reconciling)
+                        else -> stringResource(R.string.playlist_add_progress, progress.completed, progress.total)
+                    },
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                if (progress == null || progress.reconciling) {
+                    LinearProgressIndicator(modifier = Modifier.padding(top = 16.dp))
+                } else {
+                    LinearProgressIndicator(
+                        progress = { progress.completed.toFloat() / progress.total.coerceAtLeast(1) },
+                        modifier = Modifier.padding(top = 16.dp),
+                    )
+                }
+            }
+        }
+    } else if (!showCreatePlaylistDialog && !showDuplicateDialog) ListDialog(
         onDismiss = { if (!isAdding) onDismiss() }
     ) {
         item {
@@ -236,7 +278,8 @@ fun AddToPlaylistDialog(
                         val ids = withContext(Dispatchers.IO) {
                             val preparedIds = onPreAdd?.invoke(playlist)
                             val ids = requestedSongIds ?: checkNotNull(preparedIds)
-                            duplicates = database.playlistDuplicates(playlist.id, ids)
+                            duplicates = ids.distinct().chunked(500)
+                                .flatMap { database.playlistDuplicates(playlist.id, it) }
                             ids
                         }
                         songIds = ids
@@ -278,7 +321,7 @@ fun AddToPlaylistDialog(
     }
 
     // duplicate songs warning
-    if (showDuplicateDialog) {
+    if (showDuplicateDialog && !isAdding) {
         DefaultDialog(
             title = { Text(stringResource(R.string.duplicates)) },
             buttons = {

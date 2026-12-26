@@ -36,11 +36,42 @@ internal fun resolveLocalPlaybackDataSpec(
     queueSong: MediaMetadata?,
 ): DataSpec? = findLocalPlaybackUri(contentResolver, databaseSong, queueSong)?.let(dataSpec::withUri)
 
+/** A stat/descriptor only for the chosen URI. Missing or unknown size does not disqualify it. */
+internal fun physicalPlaybackLength(contentResolver: ContentResolver, uri: Uri): Long? = try {
+    when (uri.scheme) {
+        "file" -> uri.path?.let(::File)?.takeIf { it.isFile && it.canRead() }?.length()
+        "content" -> contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
+        else -> null
+    }?.takeIf { it > 0 }
+} catch (_: IOException) {
+    null
+} catch (_: SecurityException) {
+    null
+}
+
 internal fun isLocalPlayback(mediaId: String, databaseSong: MediaMetadata?, queueSong: MediaMetadata?): Boolean =
     databaseSong?.isLocal == true || queueSong?.isLocal == true || localSongIdPattern.matches(mediaId)
 
 internal fun findLocalPlaybackFile(databaseSong: MediaMetadata?, queueSong: MediaMetadata?): File? =
     localPlaybackCandidates(databaseSong, queueSong).firstNotNullOfOrNull(::readableLocalFile)
+
+/** Prove only an unavailable ordinary file before an explicit saved local occurrence opens. */
+internal fun isKnownLocalResumeUnavailable(databaseSong: MediaMetadata?, queueSong: MediaMetadata): Boolean {
+    if (!queueSong.isLocal) return false
+    var sawFileReference = false
+    try {
+        for (reference in localPlaybackCandidates(databaseSong, queueSong)) {
+            // Existing document grants and provider behavior stay with the playback resolver.
+            if (reference.startsWith("content://")) return false
+            val file = localPlaybackFileReference(reference) ?: continue
+            sawFileReference = true
+            if (file.isFile && file.canRead()) return file.length() == 0L
+        }
+    } catch (_: SecurityException) {
+        return false // Unknown; do not override the existing source policy.
+    }
+    return sawFileReference
+}
 
 private fun localPlaybackCandidates(databaseSong: MediaMetadata?, queueSong: MediaMetadata?): List<String> {
     // Both local scanners store the audio file path as song artwork. Older scans
@@ -54,7 +85,10 @@ private fun localPlaybackCandidates(databaseSong: MediaMetadata?, queueSong: Med
     return candidates.filterNotNull().distinct()
 }
 
-private fun readableLocalFile(reference: String): File? {
+private fun readableLocalFile(reference: String): File? =
+    localPlaybackFileReference(reference)?.takeIf { it.isFile && it.canRead() }
+
+private fun localPlaybackFileReference(reference: String): File? {
     val file = if (reference.startsWith("file:")) {
         try {
             val uri = URI.create(reference)
@@ -69,5 +103,5 @@ private fun readableLocalFile(reference: String): File? {
     } else {
         File(reference)
     }
-    return file.takeIf { it.isAbsolute && it.isFile && it.canRead() }
+    return file.takeIf { it.isAbsolute }
 }

@@ -56,6 +56,7 @@ import com.dd3boh.outertune.constants.SleepTimerFadeKey
 import com.dd3boh.outertune.constants.SleepTimerShowOnPlayerKey
 import com.dd3boh.outertune.constants.SliderStyle
 import com.dd3boh.outertune.constants.SliderStyleKey
+import com.dd3boh.outertune.constants.DEFAULT_STOP_MUSIC_ON_TASK_CLEAR
 import com.dd3boh.outertune.constants.StopMusicOnTaskClearKey
 import com.dd3boh.outertune.constants.SwipeToSkipKey
 import com.dd3boh.outertune.constants.minPlaybackDurKey
@@ -214,7 +215,7 @@ fun PlaybackBehaviourFrag() {
     val (skipOnErrorKey, onSkipOnErrorChange) = rememberPreference(key = SkipOnErrorKey, defaultValue = false)
     val (stopMusicOnTaskClear, onStopMusicOnTaskClearChange) = rememberPreference(
         key = StopMusicOnTaskClearKey,
-        defaultValue = false
+        defaultValue = DEFAULT_STOP_MUSIC_ON_TASK_CLEAR
     )
     val (ignoreAudioFocus, onIgnoreAudioFocusChange) = rememberPreference(key = IgnoreAudioFocusKey, defaultValue = false)
 

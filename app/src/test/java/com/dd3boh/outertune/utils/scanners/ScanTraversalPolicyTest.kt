@@ -41,6 +41,24 @@ class ScanTraversalPolicyTest {
     }
 
     @Test
+    fun ownedTraversalStopsDuringRecursionBeforeTouchingFurtherLeaves() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        ShadowContentResolver.registerProviderInternal(AUTHORITY, FailingMetadataDocumentsProvider())
+        val directory = TreeDocumentFileOt(null, context, ROOT_URI)
+        val cancelled = CancellationException("Controlled ownership cancellation")
+        val result = arrayListOf<androidx.documentfile.provider.DocumentFile>()
+        var checkpoints = 0
+        val thrown = assertThrows(CancellationException::class.java) {
+            LocalMediaScanner.scanDfRecursive(directory, result, failFast = true, checkActive = {
+                if (++checkpoints == 3) throw cancelled
+            })
+        }
+        assertSame(cancelled, thrown)
+        assertEquals(3, checkpoints)
+        assertTrue(result.isEmpty())
+    }
+
+    @Test
     fun ordinaryListingRetainsEmptyResultFallback() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         ShadowContentResolver.registerProviderInternal(

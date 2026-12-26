@@ -76,7 +76,6 @@ import com.dd3boh.outertune.constants.ListThumbnailSize
 import com.dd3boh.outertune.constants.MiniPlayerHeight
 import com.dd3boh.outertune.constants.SwipeToSkipKey
 import com.dd3boh.outertune.constants.ThumbnailCornerRadius
-import com.dd3boh.outertune.extensions.togglePlayPause
 import com.dd3boh.outertune.models.MediaMetadata
 import com.dd3boh.outertune.ui.component.button.IconButton
 import com.dd3boh.outertune.utils.rememberPreference
@@ -132,7 +131,7 @@ fun MiniPlayer(
     modifier: Modifier = Modifier,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
-    val queueBoard by playerConnection.queueBoard.collectAsState()
+    val controlsReady by playerConnection.controlsReady.collectAsState()
 
     val isPlaying by playerConnection.isPlaying.collectAsState()
     val playbackState by playerConnection.playbackState.collectAsState()
@@ -197,7 +196,7 @@ fun MiniPlayer(
                     .draggable(
                         state = swipeState,
                         orientation = Orientation.Horizontal,
-                        enabled = swipeToSkip && mediaMetadata != null,
+                        enabled = swipeToSkip && controlsReady,
                         onDragStarted = { swipeDistancePx = 0f },
                         onDragStopped = { velocity ->
                             val direction = resolveMiniPlayerSwipeDirection(
@@ -218,7 +217,7 @@ fun MiniPlayer(
                                         )
                                     ) {
                                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                        player.seekToNext()
+                                        playerConnection.skipNext()
                                     }
 
                                 MiniPlayerSwipeDirection.PREVIOUS ->
@@ -228,7 +227,7 @@ fun MiniPlayer(
                                         )
                                     ) {
                                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                        player.seekToPreviousMediaItem()
+                                        playerConnection.skipPrevious()
                                     }
 
                                 null -> {}
@@ -246,17 +245,8 @@ fun MiniPlayer(
             }
 
             IconButton(
-                onClick = {
-                    if (playerConnection.player.currentMediaItem == null) {
-                        queueBoard.setCurrQueue()
-                        playerConnection.player.togglePlayPause()
-                    } else if (playbackState == Player.STATE_ENDED) {
-                        playerConnection.player.seekTo(0, 0)
-                        playerConnection.player.playWhenReady = true
-                    } else {
-                        playerConnection.player.togglePlayPause()
-                    }
-                }
+                enabled = controlsReady,
+                onClick = playerConnection::togglePlayback
             ) {
                 Icon(
                     imageVector = if (playbackState == Player.STATE_ENDED) Icons.Rounded.Replay else if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
@@ -267,13 +257,7 @@ fun MiniPlayer(
 
             IconButton(
                 enabled = canSkipNext,
-                onClick = {
-                    if (playerConnection.player.currentMediaItem == null) {
-                        queueBoard.setCurrQueue()
-                        playerConnection.player.playWhenReady = true
-                    }
-                    playerConnection.player.seekToNext()
-                }
+                onClick = playerConnection::skipNext
             ) {
                 Icon(
                     painter = painterResource(R.drawable.skip_next),

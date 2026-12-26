@@ -290,6 +290,12 @@
     <string name="playlist_library_empty">이 재생목록에는 추가할 곡이 없습니다.</string>
     <string name="playlist_library_failed">재생목록의 곡을 보관함에 추가하지 못했습니다.</string>
     <string name="playlist_library_in_progress">재생목록의 곡을 보관함에 추가하는 중…</string>
+    <string name="playlist_add_progress">%2$d곡 중 %1$d곡 추가됨</string>
+    <string name="playlist_add_preparing">곡 준비 중…</string>
+    <string name="playlist_add_reconciling">재생목록 변경 사항 확인 중…</string>
+    <string name="playlist_add_failed">추가가 중단되었습니다. 확인된 곡은 유지되었습니다. 다시 시도하기 전에 재생목록을 확인하세요.</string>
+    <string name="playlist_add_reconciliation_failed">재생목록을 확인할 수 없습니다. 다시 추가하기 전에 동기화하세요.</string>
+    <string name="playlist_add_busy">이 재생목록은 이미 업데이트 중입니다.</string>
     <string name="download_parallelism_title">병렬 다운로드</string>
     <string name="download_parallelism_description">한 번에 최대 3곡을 다운로드합니다. 더 많이 다운로드하면 네트워크 오류가 늘어날 수 있습니다.</string>
     <string name="download_shared_directory_warning">Stable과 Preview에서 서로 다른 다운로드 폴더를 사용해 두 앱이 같은 파일에 쓰지 않도록 하세요.</string>
@@ -304,4 +310,18 @@
     <string name="transfer_exported">내보내기 완료</string>
     <string name="transfer_imported">새 트랙 %1$d개와 재생목록 항목 %2$d개를 가져왔습니다</string>
     <string name="transfer_failed">전송 실패</string>
+    <string name="playback_witness_title">오디오 스트림 확인</string>
+    <string name="playback_witness_start">확인 시작</string>
+    <string name="playback_witness_stop">확인 중지</string>
+    <string name="playback_witness_waiting">새 오디오 데이터를 기다리는 중…</string>
+    <string name="playback_witness_no_proof">네트워크에서 받은 오디오 바이트가 확인되지 않음</string>
+    <string name="playback_witness_bytes">확인된 네트워크 오디오: %1$d바이트</string>
+    <string name="download_cache_check">다운로드 캐시 확인</string>
+    <string name="download_cache_checking">로컬 캐시 읽는 중…</string>
+    <string name="download_cache_complete">전체 범위가 캐시에 있음</string>
+    <string name="download_cache_partial">일부 범위가 캐시에 있음</string>
+    <string name="download_cache_unstable">확인 중 다운로드 캐시가 변경됨</string>
+    <string name="download_cache_unknown">다운로드 캐시를 확인할 수 없음</string>
+    <string name="download_cache_limit">다운로드 캐시가 확인 한도를 초과함</string>
+    <string name="download_cache_witness">%2$d바이트 중 %1$d바이트, 범위 %3$d개\nSHA-256: %4$s</string>
 </resources>

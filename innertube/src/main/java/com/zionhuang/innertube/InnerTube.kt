@@ -16,8 +16,11 @@ import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.*
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
+import okhttp3.RequestBody
+import okio.BufferedSink
 import java.net.Proxy
 import java.util.*
+import java.util.concurrent.TimeUnit
 
 /**
  * Provide access to InnerTube endpoints.
@@ -25,6 +28,7 @@ import java.util.*
  */
 class InnerTube {
     private var httpClient = createClient()
+    private var mutationClient = createClient(allowReplay = false)
 
     var locale = YouTubeLocale(
         gl = Locale.getDefault().country,
@@ -43,14 +47,17 @@ class InnerTube {
         set(value) {
             field = value
             httpClient.close()
+            mutationClient.close()
             httpClient = createClient()
+            mutationClient = createClient(allowReplay = false)
         }
 
     var useLoginForBrowse: Boolean = false
 
     @OptIn(ExperimentalSerializationApi::class)
-    private fun createClient() = HttpClient(OkHttp) {
+    private fun createClient(allowReplay: Boolean = true) = HttpClient(OkHttp) {
         expectSuccess = true
+        if (!allowReplay) followRedirects = false
 
         install(ContentNegotiation) {
             json(Json {
@@ -65,9 +72,41 @@ class InnerTube {
             deflate(0.8F)
         }
 
-        if (proxy != null) {
-            engine {
-                proxy = this@InnerTube.proxy
+        engine {
+            proxy = this@InnerTube.proxy
+            config {
+                callTimeout(30, TimeUnit.SECONDS)
+                if (!allowReplay) {
+                    retryOnConnectionFailure(false)
+                    followRedirects(false)
+                    followSslRedirects(false)
+                }
+            }
+            // Check every transport hop, including redirects handled above the engine.
+            addNetworkInterceptor { chain ->
+                val request = chain.request()
+                val url = request.url
+                val safeRequest = if (isAccountOrigin(url.scheme, url.host, url.port)) request else {
+                    request.newBuilder()
+                        .removeHeader("Cookie")
+                        .removeHeader("Authorization")
+                        .build()
+                }
+                chain.proceed(safeRequest)
+            }
+            if (!allowReplay) {
+                addInterceptor { chain ->
+                    val request = chain.request()
+                    val body = request.body
+                    if (body == null) chain.proceed(request)
+                    else chain.proceed(request.newBuilder().method(request.method, object : RequestBody() {
+                        override fun contentType() = body.contentType()
+                        override fun contentLength() = body.contentLength()
+                        override fun isDuplex() = body.isDuplex()
+                        override fun isOneShot() = true
+                        override fun writeTo(sink: BufferedSink) = body.writeTo(sink)
+                    }).build())
+                }
             }
         }
 
@@ -130,17 +169,18 @@ class InnerTube {
         parameter("ctoken", continuation)
     }
 
-    suspend fun player(
+    internal suspend fun player(
         client: YouTubeClient,
         videoId: String,
         playlistId: String?,
         signatureTimestamp: Int?,
         webPlayerPot: String?,
-    ) = httpClient.post("player") {
-        ytClient(client, setLogin = true)
+        snapshot: BrowseSnapshot,
+    ) = snapshot.transport.post("player") {
+        ytClient(client, setLogin = snapshot.setLogin, cookie = snapshot.cookie)
         setBody(
             PlayerBody(
-                context = client.toContext(locale, visitorData, dataSyncId).let {
+                context = client.toContext(snapshot.locale, snapshot.visitorData, snapshot.dataSyncId).let {
                     if (client.isEmbedded) {
                         it.copy(
                             thirdParty = Context.ThirdParty(
@@ -170,15 +210,21 @@ class InnerTube {
         cpn: String,
         playlistId: String?,
         client: YouTubeClient = YouTubeClient.WEB_REMIX,
-    ) = httpClient.get(url) {
-        ytClient(client, true)
-        parameter("ver", "2")
-        parameter("c", client.clientName)
-        parameter("cpn", cpn)
+    ): io.ktor.client.statement.HttpResponse {
+        val trackingUrl = Url(url)
+        require(isAccountOrigin(trackingUrl.protocol.name, trackingUrl.host, trackingUrl.port)) {
+            "Untrusted playback tracking origin"
+        }
+        return httpClient.get(url) {
+            ytClient(client, true)
+            parameter("ver", "2")
+            parameter("c", client.clientName)
+            parameter("cpn", cpn)
 
-        if (playlistId != null) {
-            parameter("list", playlistId)
-            parameter("referrer", "https://music.youtube.com/playlist?list=$playlistId")
+            if (playlistId != null) {
+                parameter("list", playlistId)
+                parameter("referrer", "https://music.youtube.com/playlist?list=$playlistId")
+            }
         }
     }
 
@@ -188,14 +234,37 @@ class InnerTube {
         params: String? = null,
         continuation: String? = null,
         setLogin: Boolean = false,
-    ) = httpClient.post("browse") {
-        ytClient(client, setLogin = setLogin || useLoginForBrowse)
+    ) = browseWithSnapshot(browseSnapshot(setLogin), client, browseId, params, continuation)
+
+    // Not a data class: request identities contain account state and must never be logged.
+    internal class BrowseSnapshot(
+        val transport: HttpClient,
+        val locale: YouTubeLocale,
+        val visitorData: String?,
+        val dataSyncId: String?,
+        val cookie: String?,
+        val setLogin: Boolean,
+    )
+
+    internal fun browseSnapshot(forceLogin: Boolean = false): BrowseSnapshot {
+        val login = forceLogin || useLoginForBrowse
+        return BrowseSnapshot(httpClient, locale, visitorData, dataSyncId.takeIf { login }, cookie.takeIf { login }, login)
+    }
+
+    internal suspend fun browseWithSnapshot(
+        snapshot: BrowseSnapshot,
+        client: YouTubeClient,
+        browseId: String? = null,
+        params: String? = null,
+        continuation: String? = null,
+    ) = snapshot.transport.post("browse") {
+        ytClient(client, setLogin = snapshot.setLogin, cookie = snapshot.cookie)
         setBody(
             BrowseBody(
                 context = client.toContext(
-                    locale,
-                    visitorData,
-                    if (setLogin || useLoginForBrowse) dataSyncId else null
+                    snapshot.locale,
+                    snapshot.visitorData,
+                    snapshot.dataSyncId,
                 ),
                 browseId = browseId,
                 params = params,
@@ -272,7 +341,7 @@ class InnerTube {
     suspend fun likeVideo(
         client: YouTubeClient,
         videoId: String,
-    ) = httpClient.post("like/like") {
+    ) = mutationClient.post("like/like") {
         ytClient(client, setLogin = true)
         setBody(
             LikeBody(
@@ -285,7 +354,7 @@ class InnerTube {
     suspend fun unlikeVideo(
         client: YouTubeClient,
         videoId: String,
-    ) = httpClient.post("like/removelike") {
+    ) = mutationClient.post("like/removelike") {
         ytClient(client, setLogin = true)
         setBody(
             LikeBody(
@@ -298,7 +367,7 @@ class InnerTube {
     suspend fun subscribeChannel(
         client: YouTubeClient,
         channelId: String,
-    ) = httpClient.post("subscription/subscribe") {
+    ) = mutationClient.post("subscription/subscribe") {
         ytClient(client, setLogin = true)
         setBody(
             SubscribeBody(
@@ -311,7 +380,7 @@ class InnerTube {
     suspend fun unsubscribeChannel(
         client: YouTubeClient,
         channelId: String,
-    ) = httpClient.post("subscription/unsubscribe") {
+    ) = mutationClient.post("subscription/unsubscribe") {
         ytClient(client, setLogin = true)
         setBody(
             SubscribeBody(
@@ -324,7 +393,7 @@ class InnerTube {
     suspend fun likePlaylist(
         client: YouTubeClient,
         playlistId: String,
-    ) = httpClient.post("like/like") {
+    ) = mutationClient.post("like/like") {
         ytClient(client, setLogin = true)
         setBody(
             LikeBody(
@@ -337,7 +406,7 @@ class InnerTube {
     suspend fun unlikePlaylist(
         client: YouTubeClient,
         playlistId: String,
-    ) = httpClient.post("like/removelike") {
+    ) = mutationClient.post("like/removelike") {
         ytClient(client, setLogin = true)
         setBody(
             LikeBody(
@@ -350,25 +419,27 @@ class InnerTube {
     suspend fun addToPlaylist(
         client: YouTubeClient,
         playlistId: String,
-        videoId: String,
-    ) = httpClient.post("browse/edit_playlist") {
-        ytClient(client, setLogin = true)
-        setBody(
-            EditPlaylistBody(
-                context = client.toContext(locale, visitorData, dataSyncId),
-                playlistId = playlistId.removePrefix("VL"),
-                actions = listOf(
-                    Action.AddVideoAction(addedVideoId = videoId)
+        videoIds: List<String>,
+    ): io.ktor.client.statement.HttpResponse {
+        require(videoIds.isNotEmpty() && videoIds.size <= MAX_PLAYLIST_ADD_ACTIONS)
+        require(videoIds.all { it.isNotBlank() })
+        return mutationClient.post("browse/edit_playlist") {
+            ytClient(client, setLogin = true)
+            setBody(
+                EditPlaylistBody(
+                    context = client.toContext(locale, visitorData, dataSyncId),
+                    playlistId = playlistId.removePrefix("VL"),
+                    actions = videoIds.map { Action.AddVideoAction(addedVideoId = it) }
                 )
             )
-        )
+        }
     }
 
     suspend fun addPlaylistToPlaylist(
         client: YouTubeClient,
         playlistId: String,
         addPlaylistId: String,
-    ) = httpClient.post("browse/edit_playlist") {
+    ) = mutationClient.post("browse/edit_playlist") {
         ytClient(client, setLogin = true)
         setBody(
             EditPlaylistBody(
@@ -386,7 +457,7 @@ class InnerTube {
         playlistId: String,
         videoId: String,
         setVideoId: String,
-    ) = httpClient.post("browse/edit_playlist") {
+    ) = mutationClient.post("browse/edit_playlist") {
         ytClient(client, setLogin = true)
         setBody(
             EditPlaylistBody(
@@ -407,7 +478,7 @@ class InnerTube {
         playlistId: String,
         setVideoId: String,
         successorSetVideoId: String,
-    ) = httpClient.post("browse/edit_playlist") {
+    ) = mutationClient.post("browse/edit_playlist") {
         ytClient(client, setLogin = true)
         setBody(
             EditPlaylistBody(
@@ -427,12 +498,14 @@ class InnerTube {
     suspend fun createPlaylist(
         client: YouTubeClient,
         title: String,
-    ) = httpClient.post("playlist/create") {
+        privacyStatus: String = CreatePlaylistBody.PrivacyStatus.PRIVATE,
+    ) = mutationClient.post("playlist/create") {
         ytClient(client, true)
         setBody(
             CreatePlaylistBody(
                 context = client.toContext(locale, visitorData, dataSyncId),
-                title = title
+                title = title,
+                privacyStatus = privacyStatus,
             )
         )
     }
@@ -441,7 +514,7 @@ class InnerTube {
         client: YouTubeClient,
         playlistId: String,
         name: String,
-    ) = httpClient.post("browse/edit_playlist") {
+    ) = mutationClient.post("browse/edit_playlist") {
         ytClient(client, setLogin = true)
         setBody(
             EditPlaylistBody(
@@ -459,7 +532,7 @@ class InnerTube {
     suspend fun deletePlaylist(
         client: YouTubeClient,
         playlistId: String,
-    ) = httpClient.post("playlist/delete") {
+    ) = mutationClient.post("playlist/delete") {
         ytClient(client, setLogin = true)
         setBody(
             PlaylistDeleteBody(
@@ -469,3 +542,6 @@ class InnerTube {
         )
     }
 }
+
+private fun isAccountOrigin(scheme: String, host: String, port: Int): Boolean =
+    scheme == "https" && host == "music.youtube.com" && port == 443

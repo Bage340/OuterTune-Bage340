@@ -77,6 +77,7 @@ fun YouTubeSongMenu(
 
     val librarySong by database.song(song.id).collectAsState(initial = null)
     val download by LocalDownloadUtil.current.getDownload(song.id).collectAsState(initial = null)
+    val downloadAction by rememberSongDownloadAction(song.id, download)
     val artists = remember {
         song.artists.mapNotNull {
             it.id?.let { artistId ->
@@ -188,7 +189,7 @@ fun YouTubeSongMenu(
             showChoosePlaylistDialog = true
         }
         DownloadGridMenu(
-            localDateTime = download,
+            action = downloadAction,
             onDownload = {
                 database.transaction {
                     insert(song.toMediaMetadata())

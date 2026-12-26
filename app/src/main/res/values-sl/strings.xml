@@ -55,4 +55,18 @@
     <string name="transfer_exported">Izvoz je končan</string>
     <string name="transfer_imported">Uvoženih novih skladb: %1$d; vnosov seznamov predvajanja: %2$d</string>
     <string name="transfer_failed">Prenos ni uspel</string>
+    <string name="playback_witness_title">Preverjanje zvočnega toka</string>
+    <string name="playback_witness_start">Začni preverjanje</string>
+    <string name="playback_witness_stop">Ustavi preverjanje</string>
+    <string name="playback_witness_waiting">Čakanje na nove zvočne podatke…</string>
+    <string name="playback_witness_no_proof">Ni potrjenih bajtov zvoka iz omrežja</string>
+    <string name="playback_witness_bytes">Potrjeni zvok iz omrežja: %1$d bajtov</string>
+    <string name="download_cache_check">Preveri predpomnilnik prenosa</string>
+    <string name="download_cache_checking">Branje lokalnega predpomnilnika…</string>
+    <string name="download_cache_complete">Popolna pokritost v predpomnilniku</string>
+    <string name="download_cache_partial">Delna pokritost v predpomnilniku</string>
+    <string name="download_cache_unstable">Predpomnilnik prenosa se je med preverjanjem spremenil</string>
+    <string name="download_cache_unknown">Predpomnilnika prenosa ni bilo mogoče preveriti</string>
+    <string name="download_cache_limit">Predpomnilnik prenosa presega omejitev preverjanja</string>
+    <string name="download_cache_witness">%1$d od %2$d bajtov v %3$d obsegih\nSHA-256: %4$s</string>
 </resources>

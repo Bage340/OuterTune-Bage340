@@ -23,7 +23,12 @@ import com.zionhuang.innertube.models.oddElements
 import com.zionhuang.innertube.models.response.AccountMenuResponse
 import com.zionhuang.innertube.models.response.BrowseResponse
 import com.zionhuang.innertube.models.response.CreatePlaylistResponse
+import com.zionhuang.innertube.models.response.EditPlaylistResponse
+import com.zionhuang.innertube.models.response.PlaylistAddedVideo
+import com.zionhuang.innertube.models.response.ExactMusicLinkMetadata
+import com.zionhuang.innertube.models.response.ExactMusicLinkQueueResponse
 import com.zionhuang.innertube.models.response.GetQueueResponse
+import com.zionhuang.innertube.models.response.validExactMusicLinkId
 import com.zionhuang.innertube.models.response.GetSearchSuggestionsResponse
 import com.zionhuang.innertube.models.response.NextResponse
 import com.zionhuang.innertube.models.response.PlayerResponse
@@ -32,6 +37,7 @@ import com.zionhuang.innertube.models.response.TimedText3Response
 import com.zionhuang.innertube.pages.AlbumPage
 import com.zionhuang.innertube.pages.ArtistItemsContinuationPage
 import com.zionhuang.innertube.pages.ArtistItemsPage
+import com.zionhuang.innertube.pages.ArtistItemsResponse
 import com.zionhuang.innertube.pages.ArtistPage
 import com.zionhuang.innertube.pages.BrowseResult
 import com.zionhuang.innertube.pages.ExplorePage
@@ -55,6 +61,9 @@ import io.ktor.client.request.parameter
 import io.ktor.client.statement.bodyAsText
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.JsonObject
@@ -68,38 +77,54 @@ import kotlin.random.Random
  * Parse useful data with [InnerTube] sending requests.
  * Modified from [ViMusic](https://github.com/vfsfitvnm/ViMusic)
  */
+/** Conservative request cap; the service does not publish a maximum action count. */
+const val MAX_PLAYLIST_ADD_ACTIONS = 50
+
 object YouTube {
     private val innerTube = InnerTube()
+    private val artistContextLock = Any()
+    private val artistContextEpoch = MutableStateFlow(0L)
+    val artistCatalogContextGeneration: StateFlow<Long> = artistContextEpoch.asStateFlow()
+
+    internal class ArtistContextChanged : IllegalStateException("Music browse context changed")
+
+    private fun <T> updateBrowseContext(current: () -> T, value: T, apply: (T) -> Unit) =
+        synchronized(artistContextLock) {
+            if (value != current()) {
+                apply(value)
+                artistContextEpoch.value += 1
+            }
+        }
 
     var locale: YouTubeLocale
         get() = innerTube.locale
         set(value) {
-            innerTube.locale = value
+            updateBrowseContext({ innerTube.locale }, value) { innerTube.locale = it }
         }
     var visitorData: String?
         get() = innerTube.visitorData
         set(value) {
-            innerTube.visitorData = value
+            updateBrowseContext({ innerTube.visitorData }, value) { innerTube.visitorData = it }
         }
     var dataSyncId: String?
         get() = innerTube.dataSyncId
         set(value) {
-            innerTube.dataSyncId = value
+            updateBrowseContext({ innerTube.dataSyncId }, value) { innerTube.dataSyncId = it }
         }
     var cookie: String?
         get() = innerTube.cookie
         set(value) {
-            innerTube.cookie = value
+            updateBrowseContext({ innerTube.cookie }, value) { innerTube.cookie = it }
         }
     var proxy: Proxy?
         get() = innerTube.proxy
         set(value) {
-            innerTube.proxy = value
+            updateBrowseContext({ innerTube.proxy }, value) { innerTube.proxy = it }
         }
     var useLoginForBrowse: Boolean
         get() = innerTube.useLoginForBrowse
         set(value) {
-            innerTube.useLoginForBrowse = value
+            updateBrowseContext({ innerTube.useLoginForBrowse }, value) { innerTube.useLoginForBrowse = it }
         }
 
     suspend fun searchSuggestions(query: String): Result<SearchSuggestions> = runCatching {
@@ -262,8 +287,12 @@ object YouTube {
         songs
     }
 
-    suspend fun artist(browseId: String): Result<ArtistPage> = runCatching {
-        val response = innerTube.browse(WEB_REMIX, browseId).body<BrowseResponse>()
+    suspend fun artist(browseId: String, expectedArtistContext: Long? = null): Result<ArtistPage> = runCatching {
+        val response = if (expectedArtistContext == null) {
+            innerTube.browse(WEB_REMIX, browseId).body<BrowseResponse>()
+        } else {
+            artistCatalogPayload<BrowseResponse>(expectedArtistContext, browseId = browseId)
+        }
 
         ArtistPage(
             artist = ArtistItem(
@@ -288,79 +317,51 @@ object YouTube {
                 ?.tabRenderer?.content?.sectionListRenderer?.contents
                 ?.mapNotNull(ArtistPage::fromSectionListRendererContent)!!,
             description = response.header?.musicImmersiveHeaderRenderer?.description?.runs?.firstOrNull()?.text
-        )
+        ).also { requireCatalogContext(expectedArtistContext) }
+    }.onFailure { if (expectedArtistContext != null && it is CancellationException) throw it }
+
+    private fun requireCatalogContext(expected: Long?) {
+        if (expected != null && expected != artistContextEpoch.value) throw ArtistContextChanged()
     }
 
-    suspend fun artistItems(endpoint: BrowseEndpoint): Result<ArtistItemsPage> = runCatching {
-        val response = innerTube.browse(WEB_REMIX, endpoint.browseId, endpoint.params).body<BrowseResponse>()
-        val gridRenderer = response.contents?.singleColumnBrowseResultsRenderer?.tabs?.firstOrNull()
-            ?.tabRenderer?.content?.sectionListRenderer?.contents?.firstOrNull()
-            ?.gridRenderer
-        if (gridRenderer != null) {
-            ArtistItemsPage(
-                title = gridRenderer.header?.gridHeaderRenderer?.title?.runs?.firstOrNull()?.text.orEmpty(),
-                items = gridRenderer.items.mapNotNull {
-                    it.musicTwoRowItemRenderer?.let { renderer ->
-                        ArtistItemsPage.fromMusicTwoRowItemRenderer(renderer)
-                    }
-                },
-                continuation = gridRenderer.continuations?.getContinuation()
-            )
-        } else {
-            val musicPlaylistShelfRenderer = response.contents?.singleColumnBrowseResultsRenderer?.tabs?.firstOrNull()
-                ?.tabRenderer?.content?.sectionListRenderer?.contents?.firstOrNull()
-                ?.musicPlaylistShelfRenderer
-            ArtistItemsPage(
-                title = response.header?.musicHeaderRenderer?.title?.runs?.firstOrNull()?.text!!,
-                items = musicPlaylistShelfRenderer?.contents?.getItems()?.mapNotNull {
-                        ArtistItemsPage.fromMusicResponsiveListItemRenderer(it)
-                    }!!,
-                continuation = musicPlaylistShelfRenderer.contents.getContinuation()
-            )
+    private suspend fun artistCatalogBrowse(
+        expected: Long?,
+        browseId: String? = null,
+        params: String? = null,
+        continuation: String? = null,
+    ): JsonObject = artistCatalogPayload(expected, browseId, params, continuation)
+
+    private suspend inline fun <reified T> artistCatalogPayload(
+        expected: Long?,
+        browseId: String? = null,
+        params: String? = null,
+        continuation: String? = null,
+    ): T {
+        // Never send an old token with the new account's cookies or locale. Capture the request
+        // identity under the same lock as its epoch, then release the lock before suspend/IO.
+        val snapshot = synchronized(artistContextLock) {
+            requireCatalogContext(expected)
+            innerTube.browseSnapshot()
         }
+        val response = innerTube.browseWithSnapshot(snapshot, WEB_REMIX, browseId, params, continuation).body<T>()
+        requireCatalogContext(expected)
+        return response
     }
 
-    suspend fun artistItemsContinuation(continuation: String): Result<ArtistItemsContinuationPage> = runCatching {
-        val response = innerTube.browse(WEB_REMIX, continuation = continuation).body<BrowseResponse>()
+    suspend fun artistItems(endpoint: BrowseEndpoint, expectedArtistContext: Long? = null): Result<ArtistItemsPage> = runCatching {
+        val response = artistCatalogBrowse(expectedArtistContext, endpoint.browseId, endpoint.params)
+        ArtistItemsResponse.initial(response).also { requireCatalogContext(expectedArtistContext) }
+    }.onFailure { if (it is CancellationException) throw it }
 
-        when {
-            response.continuationContents?.gridContinuation != null -> {
-                val gridContinuation = response.continuationContents.gridContinuation
-                ArtistItemsContinuationPage(
-                    items = gridContinuation.items.mapNotNull {
-                        it.musicTwoRowItemRenderer?.let { renderer ->
-                            ArtistItemsPage.fromMusicTwoRowItemRenderer(renderer)
-                        }
-                    },
-                    continuation = gridContinuation.continuations?.getContinuation()
-                )
-            }
+    suspend fun artistItemsContinuation(continuation: String, expectedArtistContext: Long? = null): Result<ArtistItemsContinuationPage> = runCatching {
+        val response = artistCatalogBrowse(expectedArtistContext, continuation = continuation)
+        ArtistItemsResponse.continuation(response).also { requireCatalogContext(expectedArtistContext) }
+    }.onFailure { if (it is CancellationException) throw it }
 
-            response.continuationContents?.musicPlaylistShelfContinuation != null -> {
-                val musicPlaylistShelfContinuation = response.continuationContents.musicPlaylistShelfContinuation
-                ArtistItemsContinuationPage(
-                    items = musicPlaylistShelfContinuation.contents.getItems().mapNotNull {
-                        ArtistItemsPage.fromMusicResponsiveListItemRenderer(it)
-                    },
-                    continuation = musicPlaylistShelfContinuation.continuations?.getContinuation()
-                )
-            }
-
-            else -> {
-                val continuationItems = response.onResponseReceivedActions?.firstOrNull()
-                    ?.appendContinuationItemsAction?.continuationItems
-                ArtistItemsContinuationPage(
-                    items = continuationItems?.getItems()?.mapNotNull {
-                        ArtistItemsPage.fromMusicResponsiveListItemRenderer(it)
-                    }!!,
-                    continuation = continuationItems.getContinuation()
-                )
-            }
-        }
-    }
-
-    suspend fun playlist(playlistId: String): Result<PlaylistPage> = runCatching {
-        val response = innerTube.browse(
+    suspend fun playlist(playlistId: String, expectedArtistContext: Long? = null): Result<PlaylistPage> = runCatching {
+        val response = if (expectedArtistContext != null) {
+            artistCatalogBrowse(expectedArtistContext, browseId = "VL$playlistId")
+        } else innerTube.browse(
             client = WEB_REMIX,
             browseId = "VL$playlistId",
             setLogin = true
@@ -368,16 +369,20 @@ object YouTube {
 
         val page = PlaylistPage.fromBrowseResponse(playlistJson.decodeFromJsonElement(BrowseResponse.serializer(), response), playlistId)
         page.copy(snapshotComplete = page.snapshotComplete && PlaylistSectionContinuationPage.initialSectionComplete(response))
+            .also { requireCatalogContext(expectedArtistContext) }
     }.onFailure { if (it is CancellationException) throw it }
 
-    suspend fun playlistContinuation(continuation: String) = runCatching {
-        val response = innerTube.browse(
+    suspend fun playlistContinuation(continuation: String, expectedArtistContext: Long? = null) = runCatching {
+        val response = if (expectedArtistContext != null) {
+            artistCatalogBrowse(expectedArtistContext, continuation = continuation)
+        } else innerTube.browse(
             client = WEB_REMIX,
             continuation = continuation,
             setLogin = true
         ).body<JsonObject>()
         val page = PlaylistPage.continuationFromBrowseResponse(playlistJson.decodeFromJsonElement(BrowseResponse.serializer(), response))
         page.copy(snapshotComplete = page.snapshotComplete && PlaylistSectionContinuationPage.songContinuationComplete(response))
+            .also { requireCatalogContext(expectedArtistContext) }
     }.onFailure { if (it is CancellationException) throw it }
 
     suspend fun playlistSectionContinuation(continuation: String): Result<PlaylistSectionContinuationPage> = runCatching {
@@ -559,8 +564,17 @@ object YouTube {
         return ""
     }
 
-    suspend fun addToPlaylist(playlistId: String, videoId: String) = runCatching {
-        innerTube.addToPlaylist(WEB_REMIX, playlistId, videoId)
+    suspend fun addToPlaylist(playlistId: String, videoId: String) =
+        addToPlaylist(playlistId, listOf(videoId))
+
+    suspend fun addToPlaylist(playlistId: String, videoIds: List<String>): Result<List<PlaylistAddedVideo>> = try {
+        val response = innerTube.addToPlaylist(WEB_REMIX, playlistId, videoIds)
+        check(response.status.value in 200..299) { "Playlist edit HTTP request failed" }
+        Result.success(response.body<EditPlaylistResponse>().confirmedAdditions(videoIds))
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        Result.failure(error)
     }
 
     suspend fun addPlaylistToPlaylist(playlistId: String, addPlaylistId: String) = runCatching {
@@ -579,6 +593,13 @@ object YouTube {
         innerTube.createPlaylist(WEB_REMIX, title).body<CreatePlaylistResponse>().playlistId
     }
 
+    suspend fun createPlaylistWithPrivacy(title: String, privacyStatus: String): String {
+        require(privacyStatus in setOf("PRIVATE", "UNLISTED", "PUBLIC"))
+        val response = innerTube.createPlaylist(WEB_REMIX, title, privacyStatus)
+        check(response.status.value in 200..299) { "Playlist creation not acknowledged" }
+        return response.body<CreatePlaylistResponse>().playlistId.also { check(it.isNotBlank()) }
+    }
+
     suspend fun renamePlaylist(playlistId: String, name: String) = runCatching {
         innerTube.renamePlaylist(WEB_REMIX, playlistId, name)
     }
@@ -587,8 +608,20 @@ object YouTube {
         innerTube.deletePlaylist(WEB_REMIX, playlistId)
     }
 
-    suspend fun player(videoId: String, playlistId: String? = null, client: YouTubeClient, signatureTimestamp: Int? = null, webPlayerPot: String? = null): Result<PlayerResponse> = runCatching {
-        innerTube.player(client, videoId, playlistId, signatureTimestamp, webPlayerPot).body<PlayerResponse>()
+    suspend fun player(
+        videoId: String,
+        playlistId: String? = null,
+        client: YouTubeClient,
+        signatureTimestamp: Int? = null,
+        webPlayerPot: String? = null,
+        expectedContextGeneration: Long? = null,
+    ): Result<PlayerResponse> = runCatching {
+        val snapshot = synchronized(artistContextLock) {
+            requireCatalogContext(expectedContextGeneration)
+            innerTube.browseSnapshot(forceLogin = true)
+        }
+        innerTube.player(client, videoId, playlistId, signatureTimestamp, webPlayerPot, snapshot)
+            .body<PlayerResponse>().also { requireCatalogContext(expectedContextGeneration) }
     }
 
     suspend fun registerPlayback(playlistId: String? = null, playbackTracking: String) = runCatching {
@@ -691,6 +724,14 @@ object YouTube {
         RelatedPage(songs, albums, artists, playlists)
     }
 
+    /** Resolve display metadata through the same ordinary endpoint; no fallback or extra request. */
+    suspend fun exactMusicLinkMetadata(videoId: String, playlistId: String? = null): Result<ExactMusicLinkMetadata> = runCatching {
+        if (!validExactMusicLinkId(videoId)) return@runCatching ExactMusicLinkMetadata.InvalidLink
+        innerTube.getQueue(WEB_REMIX, listOf(videoId), playlistId)
+            .body<ExactMusicLinkQueueResponse>()
+            .selectExact(videoId)
+    }
+
     suspend fun queue(videoIds: List<String>? = null, playlistId: String? = null): Result<List<SongItem>> = runCatching {
         if (videoIds != null) {
             assert(videoIds.size <= MAX_GET_QUEUE_SIZE) // Max video limit
@@ -707,13 +748,12 @@ object YouTube {
         // The get_transcript endpoint now rejects unauthenticated requests with HTTP 400, so the
         // timed text (caption) track from the player response is used instead. The IOS client is
         // required here because the WEB client does not return caption tracks.
-        val captionTracks = innerTube.player(IOS, videoId, null, null, null)
-            .body<PlayerResponse>()
+        val captionTracks = player(videoId, client = IOS).getOrThrow()
             .captions
             ?.playerCaptionsTracklistRenderer
             ?.captionTracks
             .orEmpty()
-        check(captionTracks.isNotEmpty()) { "No caption tracks available for videoId=$videoId" }
+        check(captionTracks.isNotEmpty()) { "No caption tracks available for requested recording" }
 
         // Prefer auto-generated captions (kind=asr), then English, then the first available track.
         val track = captionTracks.firstOrNull { it.kind == "asr" }

@@ -1,2 +1,17 @@
 <?xml version='1.0' encoding='utf-8'?>
-<resources />
+<resources>
+    <string name="playback_witness_title">Kontroll av ljudström</string>
+    <string name="playback_witness_start">Starta kontrollen</string>
+    <string name="playback_witness_stop">Stoppa kontrollen</string>
+    <string name="playback_witness_waiting">Väntar på nya ljuddata…</string>
+    <string name="playback_witness_no_proof">Inga bekräftade ljudbyte från nätverket</string>
+    <string name="playback_witness_bytes">Bekräftat ljud från nätverket: %1$d byte</string>
+    <string name="download_cache_check">Kontrollera nedladdningscachen</string>
+    <string name="download_cache_checking">Läser den lokala cachen…</string>
+    <string name="download_cache_complete">Fullständig täckning i cachen</string>
+    <string name="download_cache_partial">Delvis täckning i cachen</string>
+    <string name="download_cache_unstable">Nedladdningscachen ändrades under kontrollen</string>
+    <string name="download_cache_unknown">Nedladdningscachen kunde inte verifieras</string>
+    <string name="download_cache_limit">Nedladdningscachen överskrider kontrollgränsen</string>
+    <string name="download_cache_witness">%1$d av %2$d byte i %3$d intervall\nSHA-256: %4$s</string>
+</resources>

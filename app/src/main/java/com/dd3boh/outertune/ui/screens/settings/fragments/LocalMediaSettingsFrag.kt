@@ -59,6 +59,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -92,6 +95,7 @@ import com.dd3boh.outertune.utils.reportException
 import com.dd3boh.outertune.utils.rememberEnumPreference
 import com.dd3boh.outertune.utils.rememberPreference
 import com.dd3boh.outertune.utils.scanners.LocalMediaScanner.Companion.destroyScanner
+import com.dd3boh.outertune.utils.scanners.MediaStoreScanSummary
 import com.dd3boh.outertune.utils.scanners.LocalMediaScanner.Companion.getScanner
 import com.dd3boh.outertune.utils.scanners.LocalMediaScanner.Companion.scannerProgressCurrent
 import com.dd3boh.outertune.utils.scanners.LocalMediaScanner.Companion.scannerProgressTotal
@@ -101,6 +105,8 @@ import com.dd3boh.outertune.utils.scanners.ScannerAbortException
 import com.dd3boh.outertune.utils.scanners.absoluteFilePathFromUri
 import com.dd3boh.outertune.utils.scanners.scanTreeNeedingPermission
 import com.dd3boh.outertune.utils.scanners.stringFromUriList
+import com.dd3boh.outertune.utils.scanners.TAGLIB_SCAN_ROOT_REQUIRED
+import com.dd3boh.outertune.utils.scanners.shouldScanLocalFiles
 import com.dd3boh.outertune.utils.scanners.uriListFromString
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -161,8 +167,14 @@ fun ColumnScope.LocalScannerFrag() {
     val (scanPaths, onScanPathsChange) = rememberPreference(ScanPathsKey, defaultValue = "")
     val (excludedScanPaths, onExcludedScanPathsChange) = rememberPreference(ExcludedScanPathsKey, defaultValue = "")
     val dlPathExtra by rememberPreference(DownloadExtraPathKey, "")
-
     var fullRescan by remember { mutableStateOf(false) }
+    // A previous result belongs to all of the criteria that produced it. A scan
+    // finishing after a setting change can no longer publish to the new view.
+    var mediaStoreResult by remember(
+        scannerImpl, scanPaths, excludedScanPaths, scannerSensitivity, strictExtensions, strictFilePaths, fullRescan,
+    ) {
+        mutableStateOf<MediaStoreScanSummary?>(null)
+    }
 
     val (lastLocalScan, onLastLocalScanChange) = rememberPreference(LastLocalScanKey, 0L)
 
@@ -197,6 +209,20 @@ fun ColumnScope.LocalScannerFrag() {
                 // cancel button
                 if (scannerState > 0) {
                     scannerRequestCancel = true
+                    return@Button
+                }
+
+                mediaStoreResult = null
+
+                if (!shouldScanLocalFiles(scannerImpl == ScannerImpl.MEDIASTORE, scanPaths)) {
+                    scannerFailure = true
+                    coroutineScope.launch {
+                        snackbarHostState.showSnackbar(
+                            message = "${resources.getString(R.string.scanner_scan_fail)}: $TAGLIB_SCAN_ROOT_REQUIRED",
+                            withDismissAction = true,
+                            duration = SnackbarDuration.Short
+                        )
+                    }
                     return@Button
                 }
 
@@ -237,7 +263,7 @@ fun ColumnScope.LocalScannerFrag() {
                             val scanner = getScanner(context, scannerImpl, SCANNER_OWNER_LM)
                             scannerAcquired = true
                             if (scannerImpl == ScannerImpl.MEDIASTORE) {
-                                scanner.fullMediaStoreSync(
+                                mediaStoreResult = scanner.fullMediaStoreSync(
                                     database,
                                     uriListFromString(scanPaths),
                                     uriListFromString(excludedScanPaths),
@@ -286,7 +312,7 @@ fun ColumnScope.LocalScannerFrag() {
                             scannerAcquired = true
 
                             if (scannerImpl == ScannerImpl.MEDIASTORE) {
-                                scanner.fullMediaStoreSync(
+                                mediaStoreResult = scanner.fullMediaStoreSync(
                                     database,
                                     uriListFromString(scanPaths),
                                     uriListFromString(excludedScanPaths),
@@ -406,6 +432,20 @@ fun ColumnScope.LocalScannerFrag() {
             )
         }
     }
+    if (!scannerFailure) mediaStoreResult?.let { result ->
+        Column(
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite },
+        ) {
+            Text(stringResource(R.string.scanner_progress_complete))
+            Text(stringResource(R.string.scanner_mediastore_indexed_entries, result.indexedEntries))
+            Text(stringResource(R.string.scanner_mediastore_new_library_rows, result.newLibraryRows))
+            if (result.newLibraryRows < result.indexedEntries) {
+                Text(stringResource(R.string.scanner_mediastore_result_explanation))
+            }
+        }
+    }
+
     // scanner checkboxes
     Column(
         modifier = Modifier

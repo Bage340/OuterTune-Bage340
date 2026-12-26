@@ -60,10 +60,11 @@ fun Thumbnail(
     val playerMediaMetadata by playerConnection.mediaMetadata.collectAsState()
     val error by playerConnection.error.collectAsState()
     val mediaMetadata = customMediaMetadata ?: playerMediaMetadata
+    val showActiveLyrics = showLyrics && lyricsVisible && error == null
 
     Box(modifier = modifier) {
         AnimatedVisibility(
-            visible = !showLyrics && error == null,
+            visible = !showActiveLyrics && error == null,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
@@ -102,13 +103,14 @@ fun Thumbnail(
         }
 
         AnimatedVisibility(
-            visible = showLyrics && error == null,
+            visible = showActiveLyrics,
             enter = fadeIn(),
             exit = fadeOut()
         ) {
             Lyrics(
                 sliderPositionProvider = sliderPositionProvider,
-                keepScreenOn = lyricsVisible && showLyrics && error == null,
+                keepScreenOn = showActiveLyrics,
+                positionUpdatesEnabled = showActiveLyrics,
             )
         }
 
@@ -118,12 +120,12 @@ fun Thumbnail(
             exit = fadeOut(),
         ) {
             error?.let { error ->
+                val revision by playerConnection.existingRetryRevision.collectAsState()
+                val owner = remember(playerConnection, error, revision) { playerConnection.captureExistingRetry(error) }
                 ThumbnailPlaybackError(
                     error = error,
-                    retry = {
-                        playerConnection.player.prepare()
-                        playerConnection.player.play()
-                    }
+                    retryEnabled = owner != null,
+                    retry = { owner?.let(playerConnection::retryExistingRenderedError) }
                 )
             }
         }

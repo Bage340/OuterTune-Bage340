@@ -2,6 +2,7 @@
 
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
+import com.android.build.api.variant.BuildConfigField
 import com.android.build.api.variant.ResValue
 import java.io.FileInputStream
 import java.security.KeyStore
@@ -18,14 +19,17 @@ plugins {
     alias(libs.plugins.aboutlibraries)
 }
 
+// Lab-only namespace for OT-001. It cannot produce a normal Preview or Stable APK.
+val p0IsolatedDiagnostic = providers.gradleProperty("outerTuneP0IsolatedDiagnostic").map { it == "true" }.orElse(false)
+
 val keystorePropertiesFile = rootProject.file("keystore.properties")
 val keystoreProperties = Properties()
-if (keystorePropertiesFile.exists()) {
+if (!p0IsolatedDiagnostic.get() && keystorePropertiesFile.exists()) {
     FileInputStream(keystorePropertiesFile).use(keystoreProperties::load)
 }
 val previewKeystorePropertiesFile = rootProject.file("preview-keystore.properties")
 val previewKeystoreProperties = Properties()
-if (previewKeystorePropertiesFile.exists()) {
+if (!p0IsolatedDiagnostic.get() && previewKeystorePropertiesFile.exists()) {
     FileInputStream(previewKeystorePropertiesFile).use(previewKeystoreProperties::load)
     require(listOf("storeFile", "storePassword", "keyAlias", "keyPassword").all {
         !previewKeystoreProperties.getProperty(it).isNullOrBlank()
@@ -50,11 +54,16 @@ if (previewKeystorePropertiesFile.exists()) {
     }
 }
 
+// Exact signed owned-AVD candidate can opt in; normal Preview and Stable remain off until delivery gates.
+val ownedMeasuredPrefixCandidate = providers.gradleProperty("outerTuneOwnedMeasuredPrefix").map { it == "true" }.orElse(false)
+
 android {
     namespace = "com.dd3boh.outertune"
     compileSdk = 37
 
     defaultConfig {
+        buildConfigField("boolean", "LISTENING_COMMITTED_PREFIX", "false")
+        buildConfigField("boolean", "P0_ISOLATED_DIAGNOSTIC", p0IsolatedDiagnostic.get().toString())
         applicationId = "com.dd3boh.outertune"
         minSdk = 24
         targetSdk = 36
@@ -103,7 +112,10 @@ android {
             signingConfig = null
         }
         debug {
-            applicationIdSuffix = ".debug"
+            applicationIdSuffix = if (p0IsolatedDiagnostic.get()) ".ot001diagnostic" else ".debug"
+            if (p0IsolatedDiagnostic.get()) {
+                signingConfig = signingConfigs.getByName("debug")
+            }
         }
 
         // userdebug is release builds without minify
@@ -126,11 +138,12 @@ android {
 // build variants and stuff
     splits {
         abi {
-            isEnable = true
+            // A diagnostic build is a single APK; ordinary ABI splits stay unchanged.
+            isEnable = !p0IsolatedDiagnostic.get()
             reset()
 
             include("x86_64", "x86", "armeabi-v7a", "arm64-v8a")
-            isUniversalApk = true
+            isUniversalApk = !p0IsolatedDiagnostic.get()
         }
     }
 
@@ -140,6 +153,8 @@ android {
         create("stable") {
             isDefault = true
             dimension = "channel"
+            // Owner-authorized acceptance of same-code v92 before pre-release.
+            versionCode = 92
             signingConfig = if (keystoreProperties.isEmpty) null else signingConfigs.getByName("ot_release")
         }
 
@@ -166,8 +181,11 @@ android {
         variant.outputs
             .map { it as com.android.build.gradle.internal.api.BaseVariantOutputImpl }
             .forEach { output ->
-                var outputFileName = "OuterTune-${variant.versionName}-${output.baseName}-${output.versionCode}.apk"
-                output.outputFileName = outputFileName
+                output.outputFileName = if (p0IsolatedDiagnostic.get()) {
+                    "OuterTune-${variant.versionName}-p0-isolated-diagnostic-${output.versionCode}.apk"
+                } else {
+                    "OuterTune-${variant.versionName}-${output.baseName}-${output.versionCode}.apk"
+                }
             }
     }
 
@@ -254,6 +272,12 @@ android {
     // Room's JVM migration helper reads schemas from the target app assets.
     // Keep them in debug/test builds only; release APKs do not need the JSON files.
     sourceSets.getByName("debug").assets.srcDir("$projectDir/schemas")
+    if (p0IsolatedDiagnostic.get()) {
+        sourceSets.getByName("debug").apply {
+            manifest.srcFile("src/p0Diagnostic/AndroidManifest.xml")
+            res.srcDir("src/p0Diagnostic/res")
+        }
+    }
 
     lint {
         lintConfig = file("lint.xml")
@@ -265,6 +289,15 @@ android {
 }
 
 androidComponents {
+    beforeVariants(selector().all()) { variant ->
+        if (p0IsolatedDiagnostic.get() && variant.name != "previewCoreDebug") variant.enable = false
+    }
+    onVariants(selector().withFlavor("channel" to "preview").withFlavor("abi" to "core")) { variant ->
+        if (ownedMeasuredPrefixCandidate.get()) {
+            requireNotNull(variant.buildConfigFields) { "BuildConfig must be available for owned Preview QA" }
+                .put("LISTENING_COMMITTED_PREFIX", BuildConfigField("boolean", "true", "Owned Preview Core acceptance only"))
+        }
+    }
     onVariants(selector().all()) { variant ->
         variant.resValues.put(
             variant.makeResValueKey("string", "shortcut_target_package"),

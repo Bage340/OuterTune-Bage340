@@ -30,6 +30,8 @@ data class PlaylistEntity(
     val isLocal: Boolean = false,
     @ColumnInfo(defaultValue = "'/'")
     val path: String = "/",
+    @ColumnInfo(defaultValue = "false")
+    val isLocalBookmark: Boolean = false,
 ) {
     companion object {
         const val LIKED_PLAYLIST_ID = "LP_LIKED"
@@ -50,6 +52,7 @@ data class PlaylistEntity(
     )
 
     fun toggleLike() = localToggleLike().also {
+        if (isLocalBookmark) return@also
         CoroutineScope(syncCoroutine).launch {
             if (browseId != null)
                 YouTube.likePlaylist(browseId, bookmarkedAt == null)
@@ -59,3 +62,6 @@ data class PlaylistEntity(
 
 
 }
+
+/** A local collection is editable even if it originally came from a disconnected source. */
+internal fun PlaylistEntity.canReorderLocalOccurrences(): Boolean = isLocal && !isLocalBookmark

@@ -63,8 +63,8 @@ data class BrowseResponse(
 
         @Serializable
         data class GridContinuation(
-            val items: List<GridRenderer.Item>,
-            val continuations: List<Continuation>?,
+            val items: List<GridRenderer.Item>? = null,
+            val continuations: List<Continuation>? = null,
         )
     }
 

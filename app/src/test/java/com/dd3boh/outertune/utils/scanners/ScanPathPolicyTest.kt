@@ -74,6 +74,32 @@ class ScanPathPolicyTest {
     }
 
     @Test
+    fun emptySelectedMediaStoreScopeDoesNotTreatOutsideSongsAsMissing() {
+        assertTrue(mayFinishEmptyMediaStoreScope(
+            0, listOf("/storage/Music/Selected/"), emptyList(),
+            sequenceOf("/storage/Music/Elsewhere/keep.flac", "/storage/Music/SelectedSibling/keep.flac"),
+        ))
+    }
+
+    @Test
+    fun emptySelectedMediaStoreScopeWithAnInScopeOrUnlocatedSongStillFailsClosed() {
+        val scope = listOf("/storage/Music/Selected")
+        assertFalse(mayFinishEmptyMediaStoreScope(0, scope, emptyList(), sequenceOf("/storage/Music/Selected/old.flac")))
+        assertFalse(mayFinishEmptyMediaStoreScope(0, scope, emptyList(), sequenceOf(null)))
+        assertFalse(mayFinishEmptyMediaStoreScope(0, scope, emptyList(), sequenceOf(" ")))
+        assertFalse(mayFinishEmptyMediaStoreScope(0, scope, emptyList(), sequenceOf("content://unresolved")))
+    }
+
+    @Test
+    fun emptyExcludedFolderDoesNotCountButUnrestrictedIndexStillFailsClosed() {
+        val scope = listOf("/storage/Music")
+        val excluded = listOf("/storage/Music/Excluded")
+        assertTrue(mayFinishEmptyMediaStoreScope(0, scope, excluded, sequenceOf("/storage/Music/Excluded/keep.flac")))
+        assertFalse(mayFinishEmptyMediaStoreScope(0, emptyList(), excluded, sequenceOf("/storage/Music/Excluded/keep.flac")))
+        assertFalse(mayFinishEmptyMediaStoreScope(1, scope, excluded, emptySequence()))
+    }
+
+    @Test
     fun missingSecondMediaStoreRootAbortsBeforeAPartialResultCanReconcile() {
         val availableRoot = temporaryFolder.newFolder("available")
         val unavailableRoot = temporaryFolder.newFolder("unavailable")
